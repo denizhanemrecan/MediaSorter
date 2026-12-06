@@ -26,8 +26,8 @@ public sealed class FfmpegTools
         return null;
     }
 
-    public Task<ProcessResult> RunFfmpegAsync(IEnumerable<string> args, CancellationToken ct, byte[]? stdin = null) =>
-        ProcessRunner.RunAsync(Ffmpeg, ["-hide_banner", "-nostdin", .. args], stdin, ct);
+    public Task<ProcessResult> RunFfmpegAsync(IEnumerable<string> args, CancellationToken ct, byte[]? stdin = null, bool binaryStdout = false) =>
+        ProcessRunner.RunAsync(Ffmpeg, ["-hide_banner", "-nostdin", .. args], stdin, ct, binaryStdout);
 
     public async Task<HealthReport> ProbeAsync(string path, CancellationToken ct)
     {

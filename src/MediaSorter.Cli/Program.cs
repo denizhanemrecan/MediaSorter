@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Text.Json;
 using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Recovery;
+using MediaSorter.Core.Semantic;
 using MediaSorter.Core.Tools;
 
 using var cts = new CancellationTokenSource();
@@ -20,6 +22,9 @@ try
         "run" => await Sort(args.Skip(1).ToArray(), execute: true, cts.Token),
         "undo" => await Undo(args.Skip(1).ToArray(), cts.Token),
         "recover" => await Recover(args.Skip(1).ToArray(), cts.Token),
+        "index" => await Index(args.Skip(1).ToArray(), cts.Token),
+        "search" => Search(args.Skip(1).ToArray()),
+        "similar" => Similar(args.Skip(1).ToArray(), cts.Token),
         _ => Usage()
     };
 }
@@ -44,6 +49,14 @@ static int Usage()
         mediasorter recover <file|dir>... [--out-dir <dir>] [--fps <rate>] [--size <WxH>] [--rotate 90|180|270]
                             videos: rebuild moov-less H.264 MP4/MOV
                             photos: extract embedded preview + intact top region of damaged JPEGs
+        mediasorter index   <dir> [--models <dir>]
+                            build or refresh the CLIP image index in <dir>/.mediasorter
+        mediasorter search  <dir> <query> [--top 20] [--json] [--models <dir>]
+                            natural-language photo search, e.g. "sunset at the beach"
+        mediasorter search  <dir> --like <photo> [--top 20] [--json]
+                            photos that look like the given one
+        mediasorter similar <dir> [--threshold 0.95] [--json]
+                            near-duplicate pairs (bursts, re-saves, edits)
 
         options:
           --template <t>     folder layout, default "{Year}/{Kind}/{Month}"
@@ -199,12 +212,86 @@ static async Task<int> Recover(string[] args, CancellationToken ct)
     return ok > 0 || failed == 0 ? 0 : 4;
 }
 
+static ClipEncoder OpenEncoder(Args a) =>
+    new(ClipEncoder.Locate(a.Value("--models")) ?? throw new ArgumentException("CLIP models not found. Run tools/download-models.ps1 or pass --models <dir>."),
+        FfmpegTools.Locate(a.Value("--ffmpeg")) ?? throw new ArgumentException("ffmpeg not found. Install ffmpeg or pass --ffmpeg <dir>."));
+
+static string RootArg(Args a) => a.Positional.FirstOrDefault() is { } dir && Directory.Exists(dir)
+    ? Path.GetFullPath(dir)
+    : throw new ArgumentException("First argument must be an existing directory.");
+
+static async Task<int> Index(string[] args, CancellationToken ct)
+{
+    var a = new Args(args);
+    var root = RootArg(a);
+    using var encoder = OpenEncoder(a);
+    var index = EmbeddingIndex.Load(root);
+    var progress = new ConsoleProgress();
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    var result = await index.UpdateAsync(encoder, progress, ct);
+    progress.Finish();
+    index.Save();
+    Console.WriteLine($"indexed {result.Added} new, {result.Unchanged} unchanged, {result.Removed} removed, {result.Unreadable} unreadable " +
+                      $"({index.Count} total, {watch.Elapsed.TotalSeconds:N1}s) -> {index.FilePath}");
+    return 0;
+}
+
+static int Search(string[] args)
+{
+    var a = new Args(args);
+    var root = RootArg(a);
+    var top = a.Value("--top") is { } t ? int.Parse(t, CultureInfo.InvariantCulture) : 20;
+    var index = EmbeddingIndex.Load(root);
+    if (index.Count == 0)
+        throw new ArgumentException($"No index in {root}. Run 'mediasorter index' first.");
+
+    IReadOnlyList<SearchHit> hits;
+    if (a.Value("--like") is { } like)
+    {
+        hits = index.MoreLike(Path.GetRelativePath(root, Path.GetFullPath(like)), top);
+    }
+    else
+    {
+        var query = string.Join(' ', a.Positional.Skip(1));
+        if (query.Length == 0)
+            throw new ArgumentException("search needs a query or --like <photo>.");
+        using var encoder = OpenEncoder(a);
+        hits = index.Search(encoder.EncodeText(query), top);
+    }
+
+    if (a.Has("--json"))
+        Console.WriteLine(JsonSerializer.Serialize(hits));
+    else
+        foreach (var hit in hits)
+            Console.WriteLine($"{hit.Score:F3}  {hit.Path}");
+    return 0;
+}
+
+static int Similar(string[] args, CancellationToken ct)
+{
+    var a = new Args(args);
+    var root = RootArg(a);
+    var threshold = a.Value("--threshold") is { } t ? float.Parse(t, CultureInfo.InvariantCulture) : 0.95f;
+    var index = EmbeddingIndex.Load(root);
+    if (index.Count == 0)
+        throw new ArgumentException($"No index in {root}. Run 'mediasorter index' first.");
+
+    var pairs = index.NearDuplicates(threshold, ct);
+    if (a.Has("--json"))
+        Console.WriteLine(JsonSerializer.Serialize(pairs));
+    else
+        foreach (var p in pairs)
+            Console.WriteLine($"{p.Score:F3}  {p.First}  <->  {p.Second}");
+    Console.Error.WriteLine($"{pairs.Count} pairs at >= {threshold:F2}");
+    return 0;
+}
+
 sealed class Args
 {
     private readonly List<(string Key, string? Value)> _named = [];
     public List<string> Positional { get; } = [];
 
-    private static readonly HashSet<string> Switches = ["--move", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--deep-verify", "--no-photo-verify"];
+    private static readonly HashSet<string> Switches = ["--move", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--deep-verify", "--no-photo-verify", "--json"];
 
     public Args(string[] args)
     {

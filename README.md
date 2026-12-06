@@ -71,3 +71,29 @@ mediasorter undo    --target F:\Photos
 mediasorter recover D:\Photos\Broken [--out-dir D:\Photos\Recovered]      # photos and videos, healthy files skipped
 mediasorter recover broken.mp4 [--fps 30] [--size 1920x1080] [--rotate 90]
 ```
+
+## Semantic search (local AI)
+
+MediaSorter can index a photo library with [CLIP](https://openai.com/research/clip) and search it in plain language.
+Everything runs offline: the ONNX models run on your machine and no photo leaves it.
+
+```
+pwsh tools/download-models.ps1                          # one-time, ~150 MB
+mediasorter index   D:\Gallery                          # incremental; re-run after adding photos
+mediasorter search  D:\Gallery "sunset at the beach"
+mediasorter search  D:\Gallery --like D:\Gallery\2019\Photos\IMG_0042.jpg
+mediasorter similar D:\Gallery --threshold 0.95         # bursts, re-saves, edited copies
+```
+
+How it works:
+
+- **Decode** — ffmpeg decodes every format the sorter understands (JPEG, PNG, HEIC, WebP...) and does CLIP's
+  resize + center crop, so untrusted files never reach an in-process image parser.
+- **Embed** — quantized CLIP ViT-B/32 vision and text encoders through ONNX Runtime; a C# port of CLIP's BPE
+  tokenizer for queries. Vectors are L2-normalized, so cosine similarity is a dot product.
+- **Index** — a compact binary file in `.mediasorter/clip-index.bin`, keyed by path, size and modified time, so only
+  new or changed photos are re-encoded.
+- **Search** — SIMD dot products (`TensorPrimitives`) over the whole index; near-duplicate detection compares all
+  pairs in parallel.
+- **Evaluation** — `tools/eval/eval_search.py` reports recall@k, precision@k and MRR against a hand-labelled query set.
+

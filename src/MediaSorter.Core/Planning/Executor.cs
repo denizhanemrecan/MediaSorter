@@ -54,7 +54,9 @@ public static class Executor
     public static async Task<ExecutionResult> UndoAsync(string journalPath, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
         var targetRoot = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(journalPath)))!;
-        var lines = (await File.ReadAllLinesAsync(journalPath, ct).ConfigureAwait(false)).Reverse().ToList();
+        var lines = (await File.ReadAllLinesAsync(journalPath, ct).ConfigureAwait(false)).ToList();
+        // Undo in reverse journal order. List.Reverse avoids C# 14 binding array.Reverse() to the in-place Span overload.
+        lines.Reverse();
         int ok = 0;
         var errors = new List<string>();
         for (int i = 0; i < lines.Count; i++)

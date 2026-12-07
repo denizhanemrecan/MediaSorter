@@ -56,6 +56,10 @@ Recovered/
 - ffmpeg + ffprobe for deep verify and recovery: `winget install Gyan.FFmpeg`.
   Looked up next to the exe, on `PATH` and in the WinGet package folder.
 
+## Download
+
+Prebuilt Windows x64 builds (no .NET install needed) are on the [Releases](https://github.com/denizhanemrecan/MediaSorter/releases) page: `app/MediaSorter.exe` is the desktop app, `cli/mediasorter.exe` the command line. For semantic search, run `tools/download-models.ps1` once from the extracted folder. ffmpeg is still required for deep verify and recovery.
+
 ## Build
 
 ```

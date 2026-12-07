@@ -103,3 +103,6 @@ How it works:
   pairs in parallel.
 - **Evaluation** — `tools/eval/eval_search.py` reports recall@k, precision@k and MRR against a hand-labelled query set.
 
+## License
+
+MIT

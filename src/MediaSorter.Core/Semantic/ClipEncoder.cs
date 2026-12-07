@@ -60,7 +60,7 @@ public sealed class ClipEncoder : IDisposable
     {
         _vision ??= new InferenceSession(Path.Combine(_modelDirectory, "vision_model_quantized.onnx"), _options);
 
-        var pixels = await Task.WhenAll(paths.Select(p => PreprocessAsync(p, ct)));
+        var pixels = await PreprocessBatchAsync(paths, ct).ConfigureAwait(false);
         var results = new float[]?[paths.Count];
         var valid = Enumerable.Range(0, paths.Count).Where(i => pixels[i] is not null).ToList();
         if (valid.Count == 0)
@@ -85,6 +85,50 @@ public sealed class ClipEncoder : IDisposable
         return results;
     }
 
+    // Formats whose single video stream is the picture; HEIC grids and multi-frame files go through the per-file path.
+    private static readonly HashSet<string> BatchableExtensions = new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp", ".bmp" };
+
+    private async Task<float[]?[]> PreprocessBatchAsync(IReadOnlyList<string> paths, CancellationToken ct)
+    {
+        var pixels = new float[]?[paths.Count];
+        var batchable = Enumerable.Range(0, paths.Count).Where(i => BatchableExtensions.Contains(Path.GetExtension(paths[i]))).ToList();
+        var decodedTogether = batchable.Count > 1 && await DecodeTogetherAsync(batchable.Select(i => paths[i]).ToList(), batchable, pixels, ct).ConfigureAwait(false);
+
+        var remaining = Enumerable.Range(0, paths.Count).Where(i => !decodedTogether || !batchable.Contains(i)).ToList();
+        var single = await Task.WhenAll(remaining.Select(i => PreprocessAsync(paths[i], ct))).ConfigureAwait(false);
+        for (var r = 0; r < remaining.Count; r++)
+            pixels[remaining[r]] = single[r];
+        return pixels;
+    }
+
+    // One ffmpeg process for the whole batch: process start-up dominates on machines where every launch is slow
+    // (reputation checks, EDR hooks). Any failure falls back to one process per file, so a bad file costs one retry.
+    private async Task<bool> DecodeTogetherAsync(IReadOnlyList<string> files, IReadOnlyList<int> slots, float[]?[] pixels, CancellationToken ct)
+    {
+        var args = new List<string> { "-v", "error" };
+        foreach (var file in files)
+            args.AddRange(["-i", file]);
+
+        var graph = new System.Text.StringBuilder();
+        for (var i = 0; i < files.Count; i++)
+            graph.Append($"[{i}:v:0]trim=end_frame=1,setpts=PTS-STARTPTS,scale={InputSize}:{InputSize}:force_original_aspect_ratio=increase:flags=bicubic,crop={InputSize}:{InputSize},setsar=1,format=rgb24[v{i}];");
+        for (var i = 0; i < files.Count; i++)
+            graph.Append($"[v{i}]");
+        graph.Append($"concat=n={files.Count}:v=1:a=0[out]");
+
+        // passthrough: the default constant-frame-rate muxing drops most of the single-frame segments.
+        args.AddRange(["-filter_complex", graph.ToString(), "-map", "[out]", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]);
+        var result = await _ffmpeg.RunFfmpegAsync(args, ct, binaryStdout: true).ConfigureAwait(false);
+
+        const int frameBytes = InputSize * InputSize * 3;
+        if (result.ExitCode != 0 || result.StdOutBytes is not { } rgb || rgb.Length != files.Count * frameBytes)
+            return false;
+
+        for (var i = 0; i < files.Count; i++)
+            pixels[slots[i]] = ToNormalizedPlanes(rgb.AsSpan(i * frameBytes, frameBytes));
+        return true;
+    }
+
     // ffmpeg does the decode (JPEG, PNG, HEIC, WebP...) and CLIP's resize-shortest-side + center-crop,
     // so untrusted files never reach an in-process image parser.
     private async Task<float[]?> PreprocessAsync(string path, CancellationToken ct)
@@ -96,10 +140,14 @@ public sealed class ClipEncoder : IDisposable
             "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"
         ], ct, binaryStdout: true);
 
-        const int plane = InputSize * InputSize;
-        if (result.ExitCode != 0 || result.StdOutBytes is not { Length: plane * 3 } rgb)
+        if (result.ExitCode != 0 || result.StdOutBytes is not { Length: InputSize * InputSize * 3 } rgb)
             return null;
+        return ToNormalizedPlanes(rgb);
+    }
 
+    private static float[] ToNormalizedPlanes(ReadOnlySpan<byte> rgb)
+    {
+        const int plane = InputSize * InputSize;
         var data = new float[3 * plane];
         for (var i = 0; i < plane; i++)
         {

@@ -1,5 +1,7 @@
 # MediaSorter
 
+[![build](https://github.com/denizhanemrecan/MediaSorter/actions/workflows/build.yml/badge.svg)](https://github.com/denizhanemrecan/MediaSorter/actions/workflows/build.yml)
+
 Windows tool that sorts photo and video archives by capture date, detects broken files and rebuilds
 interrupted / carved MP4 and MOV recordings.
 

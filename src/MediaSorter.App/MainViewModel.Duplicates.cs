@@ -31,18 +31,18 @@ public sealed partial class MainViewModel
     public bool HasSamePixelsSelection => SelectedSamePixelsCount > 0;
     public string SamePixelsLabel => SelectedSamePixelsCount switch
     {
-        0 => "Tick the photos you want to set aside or delete",
-        1 => "Set aside 1 photo",
-        var n => $"Set aside {n:N0} photos"
+        0 => "Tick the files you want to set aside or delete",
+        1 => "Set aside 1 file",
+        var n => $"Set aside {n:N0} files"
     };
     public string ExactLabel => ExactExtraCount == 1
         ? $"Set aside the identical copy ({DuplicateTile.FormatSize(ExactExtraBytes)})"
         : $"Set aside {ExactExtraCount:N0} identical copies ({DuplicateTile.FormatSize(ExactExtraBytes)})";
     public string SimilarLabel => SelectedSimilarCount switch
     {
-        0 => "Tick the photos you want to set aside or delete",
-        1 => "Set aside 1 selected photo",
-        var n => $"Set aside {n:N0} selected photos"
+        0 => "Tick the files you want to set aside or delete",
+        1 => "Set aside 1 selected file",
+        var n => $"Set aside {n:N0} selected files"
     };
 
     private void OnDuplicatesChanged()
@@ -74,7 +74,7 @@ public sealed partial class MainViewModel
 
         var previous = Screen == AppScreen.Duplicates ? (HasResults ? AppScreen.Review : AppScreen.Start) : Screen;
         WorkingTitle = "Looking for duplicates…";
-        WorkingHint = "Identical copies are found quickly. Comparing photos by eye takes a few minutes on a big folder.";
+        WorkingHint = "Identical copies are found quickly. Comparing how photos and videos look takes a few minutes on a big folder.";
         IsDetailsOpen = false;
         Screen = AppScreen.Working;
         DuplicateReport? report = null;
@@ -129,10 +129,12 @@ public sealed partial class MainViewModel
             ? $"{report.FilesScanned:N0} files compared."
             : $"{report.FilesScanned:N0} files compared. One file of each set stays where it is; the copies can go to the Duplicates folder, where Undo puts them back, or be deleted for good.";
         SimilarNote = report.SimilarSkippedReason is { } reason
-            ? $"Look-alike photos were not compared: {reason}."
+            ? $"Look-alikes were not compared: {reason}."
             : report.Similar.Count == 0
-                ? "No look-alike photos found."
+                ? "No look-alikes found."
                 : "These look alike, but some may be edits or other versions you want to keep. Nothing is ticked: choose which one to keep and tick the ones to set aside or delete.";
+        if (report.OnlyCheckedForIdentical.Count > 0)
+            SimilarNote += $" Checked only for identical copies, because the picture is unreadable or nearly blank: {report.DescribeOnlyCheckedForIdentical()}.";
         OnDuplicatesChanged();
     }
 

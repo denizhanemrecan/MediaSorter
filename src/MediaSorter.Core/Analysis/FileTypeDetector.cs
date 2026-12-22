@@ -33,7 +33,7 @@ public static class FileTypeDetector
     private static readonly FileType JpegXl = Known("JXL", ".jxl");
     private static ReadOnlySpan<byte> BareJpegXl => [0xFF, 0x0A];
 
-    private static readonly string[] RawTiffExtensions = [".nef", ".nrw", ".arw", ".srf", ".sr2", ".dng", ".orf", ".rw2", ".pef", ".srw", ".erf", ".kdc", ".3fr", ".dcr", ".mef", ".mos", ".iiq", ".raw"];
+    private static readonly string[] RawTiffExtensions = [".nef", ".nrw", ".arw", ".srf", ".sr2", ".dng", ".orf", ".rw2", ".pef", ".srw", ".erf", ".kdc", ".3fr", ".dcr", ".mef", ".mos", ".iiq", ".raw", ".rwl"];
 
     private static readonly HashSet<string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -146,6 +146,9 @@ public static class FileTypeDetector
 
         return FileType.Unknown;
     }
+
+    public static IReadOnlyCollection<string> KnownExtensions { get; } =
+        EquivalentExtensions.Values.SelectMany(group => group).Concat(MediaExtensions).Concat(RawTiffExtensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     public static bool HasMediaExtension(string path)
     {

@@ -8,6 +8,10 @@ public sealed record OriginalVerdict(DuplicateFile? Original, string Reason)
 
     public static OriginalVerdict Judge(IReadOnlyList<DuplicateFile> lookAlikes)
     {
+        var raws = lookAlikes.Where(f => RawPhoto.IsRaw(f.Type)).ToList();
+        if (raws is [{ IsDamaged: false, Origin: PhotoOrigin.Camera or PhotoOrigin.PartialCameraInfo }])
+            return new(raws[0], "the RAW file holds what the sensor recorded, the others are made from such data");
+
         var fromCamera = lookAlikes.Where(f => f.Origin == PhotoOrigin.Camera).ToList();
         if (fromCamera.Count == 0)
             return new(null, "none of these files has complete camera data");

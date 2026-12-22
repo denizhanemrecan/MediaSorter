@@ -19,7 +19,7 @@ public sealed class DeletePrompt(IReadOnlyList<PickedDuplicate> picked, Duplicat
     public string Detail => $"Frees {DuplicateTile.FormatSize(Picked.Sum(p => p.Move.File.Size))}. " + Kind switch
     {
         DuplicateKind.Exact => "One identical copy of each stays. It is compared again right before each delete.",
-        DuplicateKind.SamePixels => "The photo you keep of each set stays. Dates, locations and other details found only in the deleted files are lost.",
-        _ => "The photo you keep of each set stays. These only look alike, so anything found only in the deleted photos is lost."
+        DuplicateKind.SamePixels => "The file you keep of each set stays. Dates, locations and other details found only in the deleted files are lost.",
+        _ => "The file you keep of each set stays. These only look alike, so anything found only in the deleted ones is lost."
     };
 }

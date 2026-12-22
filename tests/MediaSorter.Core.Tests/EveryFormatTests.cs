@@ -82,7 +82,7 @@ public class EveryFormatTests
     [MemberData(nameof(Formats))]
     public async Task Shows_a_preview(string format)
     {
-        if (format == "JXL" && !await CanDecodeJpegXlAsync())
+        if (!await FfmpegSupport.ReadsAsync(format))
             return;
         Expect(format, FormatFeature.Preview, await Full.Ffmpeg!.RenderPreviewAsync(Sample(format), format, 200, CancellationToken.None) is { Length: > 1000 });
     }
@@ -95,18 +95,29 @@ public class EveryFormatTests
         var content = File.ReadAllBytes(Sample(format));
         var cut = temp.Write("cut" + Path.GetExtension(Sample(format)), content[..(content.Length * 6 / 10)]);
 
-        bool recovered = FileTypeDetector.KnownFormats[format] == MediaKind.Photo
-            ? (await new PhotoRecovery(Full.Ffmpeg!).RecoverAsync(cut, temp.At("out"), CancellationToken.None)).Success
-            : (await new VideoRecovery(Full.Ffmpeg!).RecoverAsync(cut, temp.At("out", "cut.mp4"), new RecoveryOptions(), null, CancellationToken.None)).Success;
+        if (!await FfmpegSupport.ReadsAsync(format))
+            return;
+        var (recovered, message) = FileTypeDetector.KnownFormats[format] == MediaKind.Photo ? await RecoverPhotoAsync() : await RecoverVideoAsync();
+        Expect(format, FormatFeature.Recovery, recovered, message);
 
-        Expect(format, FormatFeature.Recovery, recovered);
+        async Task<(bool, string)> RecoverPhotoAsync()
+        {
+            var result = await new PhotoRecovery(Full.Ffmpeg!).RecoverAsync(cut, temp.At("out"), CancellationToken.None);
+            return (result.Success, result.Message);
+        }
+
+        async Task<(bool, string)> RecoverVideoAsync()
+        {
+            var result = await new VideoRecovery(Full.Ffmpeg!).RecoverAsync(cut, temp.At("out", "cut.mp4"), new RecoveryOptions(), null, CancellationToken.None);
+            return (result.Success, result.Message);
+        }
     }
 
-    private static void Expect(string format, FormatFeature feature, bool works)
+    private static void Expect(string format, FormatFeature feature, bool works, string details = "")
     {
         if (works)
             return;
-        Assert.True(FormatLimits.Lacks(format, feature), $"{feature} does not work for {format}, and the app does not say so");
+        Assert.True(FormatLimits.Lacks(format, feature), $"{feature} does not work for {format}, and the app does not say so. {details}");
         Assert.NotEmpty(new FileType(MediaKind.Unknown, format, "").Describe());
     }
 
@@ -114,7 +125,4 @@ public class EveryFormatTests
         SampleOf.TryGetValue(format, out var path) ? path : throw new InvalidOperationException($"Add a sample file for {format} to the Samples folder.");
 
     private static Task<HealthReport> CheckAsync(string path) => HealthChecker.CheckAsync(path, FileTypeDetector.Detect(path), Full, CancellationToken.None);
-
-    private static async Task<bool> CanDecodeJpegXlAsync() =>
-        (await Full.Ffmpeg!.RunFfmpegAsync(["-decoders"], CancellationToken.None)).StdOut.Contains("libjxl", StringComparison.Ordinal);
 }

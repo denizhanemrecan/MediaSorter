@@ -55,16 +55,13 @@ jobs:
       - name: Build
         run: dotnet build MediaSorter.sln -c Release
       - name: Test Core and CLI
-        shell: bash
-        run: dotnet test tests/MediaSorter.Core.Tests -c Release --no-build --logger "console;verbosity=normal" --blame-hang --blame-hang-timeout 3m --blame-hang-dump-type none 2>&1 | tee core-tests.log
+        run: dotnet test tests/MediaSorter.Core.Tests -c Release --no-build --logger "console;verbosity=normal" --logger trx --results-directory results --blame-hang --blame-hang-timeout 3m --blame-hang-dump-type none
+      - name: Test the app
+        run: dotnet test tests/MediaSorter.App.Tests -c Release --no-build --logger "console;verbosity=normal" --logger trx --results-directory results
       - name: Name the failed tests
         if: failure()
         shell: bash
-        run: |
-          failed=$(grep -A6 -E '^ *Failed |\[FAIL\]|was running when the crash|hang' core-tests.log | cut -c1-300 | head -c 15000 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-          echo "::error title=Failed tests::$failed"
-      - name: Test the app
-        run: dotnet test tests/MediaSorter.App.Tests -c Release --no-build --logger "console;verbosity=normal"
+        run: python3 tools/failed_tests.py results || python tools/failed_tests.py results
       - name: Package and start on Linux
         if: runner.os == 'Linux'
         run: |

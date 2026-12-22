@@ -25,3 +25,16 @@ Fixed since 1.2.0, every feature now covers every format:
 - Cards from camcorders without a DCIM folder were not found
 
 The macOS version is built and started automatically for every change, but it has not been used on a personal Mac yet. Please report anything that looks wrong.
+
+## Next version
+
+Fixed:
+
+- Duplicates skipped videos, animations and RAW files when it looked for the same content and for look-alikes. Every photo and video format the app detects is now compared
+- Panasonic RW2 and Olympus ORF photos were not recognised
+- HEIC, AVIF, TIFF, GIF, BMP and RAW files, and videos, now say why their size differs and which one looks like the original
+- Files whose picture can't be compared are counted in the result instead of being left out silently
+
+New:
+
+- Look-alike videos: finds the same video saved again smaller, with another codec or in another container. A shortened video is not listed as a copy, and one that is only a moment shorter is never suggested as the one to keep

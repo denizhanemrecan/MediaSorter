@@ -1,0 +1,183 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style Selector="TextBlock.header">
+        <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Margin" Value="0,16,0,6"/>
+    </Style>
+    <Style Selector="TextBlock.hint">
+        <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="0,3,0,0"/>
+    </Style>
+    <Style Selector="TextBlock.optionTitle">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <Style Selector="Border.card">
+        <Setter Property="Background" Value="{StaticResource Panel}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Padding" Value="20,18"/>
+    </Style>
+    <Style Selector="Border.sidePanel">
+        <Setter Property="Width" Value="440"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="Background" Value="{StaticResource Panel}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource StrongBorder}"/>
+        <Setter Property="BorderThickness" Value="1,0,0,0"/>
+    </Style>
+
+    <Style Selector="Rectangle.dropOutline">
+        <Setter Property="Stroke" Value="{StaticResource StrongBorder}"/>
+        <Setter Property="Fill" Value="{StaticResource Surface}"/>
+    </Style>
+    <Style Selector="Window.dropping Rectangle.dropOutline">
+        <Setter Property="Stroke" Value="{StaticResource Accent}"/>
+        <Setter Property="Fill" Value="{StaticResource AccentSoft}"/>
+    </Style>
+
+    <Style Selector="Button.primary">
+        <Setter Property="Background" Value="{StaticResource Accent}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+        <Setter Property="Foreground" Value="{StaticResource OnAccent}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover">
+        <Setter Property="Background" Value="{StaticResource AccentHover}"/>
+    </Style>
+    <Style Selector="Button.primary:focus-visible /template/ ContentPresenter">
+        <Setter Property="BorderBrush" Value="{StaticResource Fg}"/>
+    </Style>
+    <Style Selector="Button.big">
+        <Setter Property="Padding" Value="22,12"/>
+        <Setter Property="FontSize" Value="15"/>
+    </Style>
+    <Style Selector="Button.subtle">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Padding" Value="8,6"/>
+    </Style>
+    <Style Selector="Button.subtle:pointerover">
+        <Setter Property="Background" Value="{StaticResource Hover}"/>
+    </Style>
+    <Style Selector="Button.link">
+        <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+        <Setter Property="Padding" Value="6,4"/>
+    </Style>
+
+    <Style Selector="TextBox">
+        <Setter Property="Padding" Value="10,7"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="SelectionBrush" Value="{StaticResource Accent}"/>
+        <Setter Property="SelectionForegroundBrush" Value="{StaticResource OnAccent}"/>
+    </Style>
+    <Style Selector="ComboBox">
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="ProgressBar">
+        <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+        <Setter Property="Background" Value="{StaticResource Raised}"/>
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="MinHeight" Value="0"/>
+    </Style>
+
+    <Style Selector="ListBox">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+    </Style>
+    <Style Selector="ListBoxItem">
+        <Setter Property="Padding" Value="8,3"/>
+        <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+
+    <Style Selector="DataGrid">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Border}"/>
+        <Setter Property="HeadersVisibility" Value="Column"/>
+        <Setter Property="SelectionMode" Value="Extended"/>
+    </Style>
+    <Style Selector="DataGridColumnHeader">
+        <Setter Property="AreSeparatorsVisible" Value="False"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="10,0,10,0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="DataGridRow:pointerover /template/ Rectangle#BackgroundRectangle">
+        <Setter Property="Fill" Value="{StaticResource Raised}"/>
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle">
+        <Setter Property="Fill" Value="{StaticResource Selection}"/>
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="DataGridCell">
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="MinHeight" Value="34"/>
+    </Style>
+    <Style Selector="DataGridCell TextBlock#CellTextBlock">
+        <Setter Property="Margin" Value="10,0"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="DataGridCell:current /template/ Grid#FocusVisual">
+        <Setter Property="IsVisible" Value="False"/>
+    </Style>
+
+    <Style Selector="Border.pill">
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Padding" Value="9,2"/>
+        <Setter Property="Margin" Value="10,0"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Background" Value="{StaticResource GoodSoft}"/>
+        <Setter Property="TextElement.Foreground" Value="{StaticResource Good}"/>
+    </Style>
+    <Style Selector="Border.pill.danger">
+        <Setter Property="Background" Value="{StaticResource DangerSoft}"/>
+        <Setter Property="TextElement.Foreground" Value="{StaticResource Danger}"/>
+    </Style>
+    <Style Selector="Border.pill.warn">
+        <Setter Property="Background" Value="{StaticResource WarnSoft}"/>
+        <Setter Property="TextElement.Foreground" Value="{StaticResource Warn}"/>
+    </Style>
+    <Style Selector="Border.pill.info">
+        <Setter Property="Background" Value="{StaticResource InfoSoft}"/>
+        <Setter Property="TextElement.Foreground" Value="{StaticResource Info}"/>
+    </Style>
+    <Style Selector="Border.pill.purple">
+        <Setter Property="Background" Value="{StaticResource PurpleSoft}"/>
+        <Setter Property="TextElement.Foreground" Value="{StaticResource Purple}"/>
+    </Style>
+    <Style Selector="Border.pill.muted">
+        <Setter Property="Background" Value="{StaticResource MutedSoft}"/>
+        <Setter Property="TextElement.Foreground" Value="{StaticResource MutedTone}"/>
+    </Style>
+
+    <Style Selector="Border.tile">
+        <Setter Property="Width" Value="220"/>
+        <Setter Property="Margin" Value="0,0,12,0"/>
+        <Setter Property="Padding" Value="8"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="BorderThickness" Value="2"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Background" Value="{StaticResource Surface}"/>
+    </Style>
+    <Style Selector="Border.tile.keep">
+        <Setter Property="BorderBrush" Value="{StaticResource Good}"/>
+    </Style>
+    <Style Selector="Border.tile.selected">
+        <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+        <Setter Property="Opacity" Value="0.75"/>
+    </Style>
+</Styles>

@@ -17,6 +17,11 @@ public sealed partial class FfmpegTools
         Ffprobe = ffprobe;
     }
 
+    public static string InstallCommand =>
+        OperatingSystem.IsWindows() ? "winget install Gyan.FFmpeg"
+        : OperatingSystem.IsMacOS() ? "brew install ffmpeg"
+        : "sudo apt install ffmpeg";
+
     public static FfmpegTools? Locate(string? configuredDirectory = null)
     {
         foreach (var dir in CandidateDirectories(configuredDirectory))
@@ -85,6 +90,17 @@ public sealed partial class FfmpegTools
                 return null;
             var colorProfiles = ColorProfilePattern().Matches(r.StdErr).Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal);
             return $"{r.StdOut.Trim()} icc={string.Join(',', colorProfiles)}";
+        }
+        return null;
+    }
+
+    public async Task<byte[]?> RenderPreviewAsync(string path, string format, int width, CancellationToken ct)
+    {
+        foreach (var input in ImageInputs(path, format, $"scale='min({width},iw)':-1"))
+        {
+            var r = await RunFfmpegAsync(["-v", "error", .. input, "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-"], ct, binaryStdout: true).ConfigureAwait(false);
+            if (r.StdOutBytes is { Length: > 0 } png)
+                return png;
         }
         return null;
     }

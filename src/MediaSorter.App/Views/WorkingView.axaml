@@ -1,0 +1,13 @@
+<UserControl x:Class="MediaSorter.App.Views.WorkingView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MediaSorter.App"
+             x:DataType="app:MainViewModel">
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="460">
+        <TextBlock Text="{Binding WorkingTitle}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+        <TextBlock Text="{Binding WorkingHint}" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,22"/>
+        <ProgressBar Height="6" Maximum="1" Value="{Binding ProgressValue, Mode=OneWay}" IsIndeterminate="{Binding ProgressIndeterminate}"/>
+        <TextBlock Text="{Binding Status}" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,12,0,18"/>
+        <Button Content="Cancel" HorizontalAlignment="Center" Margin="0" Command="{Binding CancelCommand}"/>
+    </StackPanel>
+</UserControl>

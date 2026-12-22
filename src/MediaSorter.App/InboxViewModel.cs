@@ -1,10 +1,7 @@
-using System.Diagnostics;
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaSorter.Core.Inbox;
 using MediaSorter.Core.Planning;
-using Microsoft.Win32;
 
 namespace MediaSorter.App;
 
@@ -13,6 +10,7 @@ public sealed partial class InboxViewModel : ObservableObject
     private const string GalleryFolderName = "Gallery";
 
     private readonly IInboxSchedule _schedule;
+    private readonly IFolderAccess _folders;
 
     [ObservableProperty] private bool _isOpen;
     [ObservableProperty] private string _message = "";
@@ -37,9 +35,10 @@ public sealed partial class InboxViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SortNowCommand), nameof(UndoCommand), nameof(BrowseInboxCommand), nameof(BrowseTargetCommand))]
     private bool _isWorking;
 
-    public InboxViewModel(IInboxSchedule schedule)
+    public InboxViewModel(IInboxSchedule schedule, IFolderAccess folders)
     {
         _schedule = schedule;
+        _folders = folders;
         var settings = InboxSettings.Load();
         _inbox = settings.Inbox;
         _targetRoot = settings.TargetRoot;
@@ -47,10 +46,8 @@ public sealed partial class InboxViewModel : ObservableObject
     }
 
     public bool HasFolders => Inbox.Length > 0 && TargetRoot.Length > 0;
-    public string ToggleHint => $"Looks every {_schedule.Interval.TotalMinutes:0} minutes, then closes. Pauses on battery.";
-    public string Preview => TargetRoot.Length == 0
-        ? @"Gallery\Photos\2026\12 December"
-        : Path.Combine(TargetRoot, GalleryFolderName, "Photos", "2026", "12 December");
+    public string ToggleHint => $"Looks every {_schedule.Interval.TotalMinutes:0} minutes, then closes.{(_schedule.PausesOnBattery ? " Pauses on battery." : "")}";
+    public string Preview => Path.Combine(TargetRoot, GalleryFolderName, "Photos", "2026", "12 December");
 
     public bool SortsAutomatically
     {
@@ -81,14 +78,14 @@ public sealed partial class InboxViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private async Task BrowseInbox()
     {
-        if (PickFolder("Choose the folder your phone sends files to") is { } folder)
+        if (await _folders.PickOneAsync("Choose the folder your phone sends files to") is { } folder)
             await ChangeFoldersAsync(folder, TargetRoot);
     }
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private async Task BrowseTarget()
     {
-        if (PickFolder("Choose where the Gallery is, or should be created") is { } folder)
+        if (await _folders.PickOneAsync("Choose where the Gallery is, or should be created") is { } folder)
             await ChangeFoldersAsync(Inbox, WithoutGalleryFolder(folder));
     }
 
@@ -115,12 +112,10 @@ public sealed partial class InboxViewModel : ObservableObject
     });
 
     [RelayCommand(CanExecute = nameof(HasTarget))]
-    private void OpenGallery()
+    private Task OpenGallery()
     {
         var gallery = Path.Combine(TargetRoot, GalleryFolderName);
-        var folder = Directory.Exists(gallery) ? gallery : TargetRoot;
-        if (Directory.Exists(folder))
-            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+        return _folders.OpenAsync(Directory.Exists(gallery) ? gallery : TargetRoot);
     }
 
     private async Task ChangeFoldersAsync(string inbox, string targetRoot)
@@ -206,10 +201,4 @@ public sealed partial class InboxViewModel : ObservableObject
 
     private static string WithoutGalleryFolder(string folder) =>
         Path.GetFileName(folder).Equals(GalleryFolderName, StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(folder) is { } parent ? parent : folder;
-
-    private static string? PickFolder(string title)
-    {
-        var dialog = new OpenFolderDialog { Title = title };
-        return dialog.ShowDialog() == true ? dialog.FolderName : null;
-    }
 }

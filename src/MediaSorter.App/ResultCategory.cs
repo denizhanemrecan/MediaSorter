@@ -1,6 +1,7 @@
-using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace MediaSorter.App;
@@ -8,7 +9,7 @@ namespace MediaSorter.App;
 public sealed partial class ResultCategory(string label, string hint, string toneKey, Func<PlanRow, bool> matches) : ObservableObject
 {
     public string Label { get; } = label;
-    public Brush Tone { get; } = (Brush)Application.Current.FindResource(toneKey);
+    public IBrush? Tone { get; } = Application.Current?.FindResource(toneKey) as IBrush;
     public Func<PlanRow, bool> Matches { get; } = matches;
 
     public bool IsProblem { get; init; } = true;

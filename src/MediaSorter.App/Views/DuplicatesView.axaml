@@ -1,0 +1,79 @@
+<UserControl x:Class="MediaSorter.App.Views.DuplicatesView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MediaSorter.App"
+             xmlns:views="using:MediaSorter.App.Views"
+             x:DataType="app:MainViewModel">
+    <UserControl.Resources>
+        <DataTemplate x:Key="PhotoGroup" x:DataType="app:DuplicateGroupView">
+            <views:PhotoGroupView/>
+        </DataTemplate>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="1000" Margin="40,6,40,30">
+            <Button Classes="subtle" HorizontalAlignment="Left" Command="{Binding LeaveDuplicatesCommand}" Margin="-8,0,0,10">
+                <StackPanel Orientation="Horizontal">
+                    <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource BackIcon}" Width="16" Height="16"/>
+                    <TextBlock Text="Back" Margin="8,0,0,0"/>
+                </StackPanel>
+            </Button>
+
+            <Border Classes="card" Padding="28,24">
+                <StackPanel>
+                    <TextBlock Text="{Binding DuplicatesHeadline}" FontSize="26" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding DuplicatesDetail}" Foreground="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    <Button Classes="primary big" HorizontalAlignment="Left" Margin="0,20,0,0" Command="{Binding SetAsideExactCommand}"
+                            IsVisible="{Binding HasExactExtras}">
+                        <StackPanel Orientation="Horizontal">
+                            <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource SetAsideIcon}" Width="18" Height="18"/>
+                            <TextBlock Text="{Binding ExactLabel}" Margin="10,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Content="Show the identical sets" Classes="subtle link" HorizontalAlignment="Left" Margin="-6,14,0,0"
+                            Command="{Binding ToggleExactSetsCommand}" IsVisible="{Binding HasExactExtras}"/>
+                    <StackPanel IsVisible="{Binding ShowExactSets}">
+                        <ItemsControl ItemsSource="{Binding ExactGroups}" Margin="0,8,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="app:DuplicateGroupView">
+                                    <StackPanel Margin="0,0,0,10">
+                                        <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" Foreground="{StaticResource Fg}"/>
+                                        <ItemsControl ItemsSource="{Binding Tiles}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="app:DuplicateTile">
+                                                    <DockPanel Margin="12,2,0,0">
+                                                        <TextBlock DockPanel.Dock="Left" Width="58" Text="keeps" Foreground="{StaticResource Good}" FontSize="12" IsVisible="{Binding IsKeep}"/>
+                                                        <TextBlock DockPanel.Dock="Left" Width="58" Text="copy" Foreground="{StaticResource Muted}" FontSize="12" IsVisible="{Binding !IsKeep}"/>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" Foreground="{StaticResource Muted}" FontSize="12" Margin="12,0,0,0"/>
+                                                        <TextBlock Text="{Binding File.Path}" FontSize="12" Foreground="{StaticResource Fg}" TextTrimming="CharacterEllipsis"/>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <StackPanel IsVisible="{Binding HasSamePixels}">
+                <TextBlock Text="SAME PICTURE, DIFFERENT FILE INFO" Classes="header" Margin="4,26,0,6"/>
+                <TextBlock Text="The pixels are identical, but the files differ in date, location or other details. The one kept is the one with the most information; the others are ticked. Change the choice if you like." Classes="hint" FontSize="13" Margin="4,0,0,12"/>
+                <ItemsControl ItemsSource="{Binding SamePixelsGroups}" ItemTemplate="{StaticResource PhotoGroup}"/>
+                <Button Classes="primary" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="18,10" Command="{Binding SetAsideSamePixelsCommand}"
+                        IsEnabled="{Binding HasSamePixelsSelection}">
+                    <TextBlock Text="{Binding SamePixelsLabel}"/>
+                </Button>
+            </StackPanel>
+
+            <TextBlock Text="LOOK-ALIKE PHOTOS · A GUESS, CHECK BY EYE" Classes="header" Margin="4,26,0,6"/>
+            <TextBlock Text="{Binding SimilarNote}" Classes="hint" FontSize="13" Margin="4,0,0,12"/>
+            <ItemsControl ItemsSource="{Binding SimilarGroups}" ItemTemplate="{StaticResource PhotoGroup}"/>
+            <Button Classes="primary" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="18,10" Command="{Binding SetAsideSimilarCommand}"
+                    IsEnabled="{Binding HasSimilarSelection}" IsVisible="{Binding HasSimilar}">
+                <TextBlock Text="{Binding SimilarLabel}"/>
+            </Button>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

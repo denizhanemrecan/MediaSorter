@@ -1,11 +1,10 @@
-using System.IO;
+using MediaSorter.Core.Tools;
 
 namespace MediaSorter.App;
 
 public static class CrashLog
 {
-    public static string Directory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MediaSorter", "logs");
+    public static string Directory { get; } = Path.Combine(AppFolder.Path, "logs");
 
     public static string Write(Exception ex)
     {

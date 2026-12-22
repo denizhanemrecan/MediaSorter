@@ -1,0 +1,120 @@
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+
+namespace MediaSorter.App.Tests;
+
+public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp>
+{
+    [Fact]
+    public Task Sorting_a_folder_goes_from_review_to_done_and_back_with_undo() => app.RunAsync(async () =>
+    {
+        using var temp = new TempFolder();
+        temp.Write("Camera/first.jpg", SampleMedia.Jpeg(new DateTime(2020, 9, 8, 10, 0, 0)));
+        temp.Write("Camera/second.jpg", SampleMedia.Jpeg(new DateTime(2021, 5, 2, 10, 0, 0), seed: 2));
+        temp.Write("Camera/notes.txt", "hello"u8.ToArray());
+        var window = Show();
+        var model = window.ViewModel;
+        model.VerifyPhotos = false;
+        await HeadlessApp.CaptureAsync(window, "start");
+
+        model.AddSources([temp.At("Camera")]);
+        await HeadlessApp.WaitUntilAsync(() => model.Screen == AppScreen.Review && !model.IsBusy, "the review");
+        await HeadlessApp.CaptureAsync(window, "review");
+        Assert.Contains("2 files", model.ExecuteLabel);
+
+        await model.SortCommand.ExecuteAsync(null);
+        Assert.Equal(AppScreen.Done, model.Screen);
+        await HeadlessApp.CaptureAsync(window, "done");
+        Assert.Equal(2, CountPhotos(model.TargetRoot));
+
+        await model.UndoRunCommand.ExecuteAsync(null);
+        Assert.Equal(0, CountPhotos(model.TargetRoot));
+        Assert.True(File.Exists(temp.At("Camera", "first.jpg")));
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
+    [Fact]
+    public Task File_list_filters_by_category_and_search() => app.RunAsync(async () =>
+    {
+        using var temp = new TempFolder();
+        temp.Write("Camera/first.jpg", SampleMedia.Jpeg(new DateTime(2020, 9, 8, 10, 0, 0)));
+        temp.Write("Camera/wrong name.png", SampleMedia.Jpeg(new DateTime(2021, 5, 2, 10, 0, 0), seed: 2));
+        temp.Write("Camera/notes.txt", "hello"u8.ToArray());
+        var window = Show();
+        var model = window.ViewModel;
+        model.VerifyPhotos = false;
+        model.AddSources([temp.At("Camera")]);
+        await HeadlessApp.WaitUntilAsync(() => model.Screen == AppScreen.Review && !model.IsBusy, "the review");
+
+        model.ShowFilesCommand.Execute(null);
+        await HeadlessApp.CaptureAsync(window, "files");
+        Assert.Equal(3, model.RowsView.Count);
+
+        model.Search = "first";
+        Assert.Equal("first.jpg", Assert.Single(model.RowsView.Cast<PlanRow>()).FileName);
+        model.Search = "";
+        model.ShowFilesCommand.Execute(model.Categories.Single(c => c.Label == "Wrong extension"));
+        Assert.Equal("wrong name.png", Assert.Single(model.RowsView.Cast<PlanRow>()).FileName);
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
+    [Fact]
+    public Task Duplicates_show_thumbnails_and_the_kept_photo_can_be_changed() => app.RunAsync(async () =>
+    {
+        using var temp = new TempFolder();
+        temp.Write("Camera/a.png", SampleMedia.Png(seed: 1));
+        temp.Write("Camera/a copy.png", SampleMedia.Png(seed: 1));
+        temp.Write("Camera/a edited.png", SampleMedia.Png(seed: 1, comment: "edited"));
+        var window = Show();
+        var model = window.ViewModel;
+        if (!model.HasFfmpeg)
+            return;
+        model.Sources.Add(temp.At("Camera"));
+        await model.FindDuplicatesCommand.ExecuteAsync(null);
+        Assert.Equal(AppScreen.Duplicates, model.Screen);
+        Assert.Single(model.ExactGroups);
+
+        var group = Assert.Single(model.SamePixelsGroups);
+        await HeadlessApp.WaitUntilAsync(() => group.Tiles.All(t => t.Thumbnail.Image is not null), "the thumbnails");
+        await HeadlessApp.CaptureAsync(window, "duplicates");
+
+        var other = group.Tiles[1];
+        var keepButtons = window.GetVisualDescendants().OfType<RadioButton>().ToList();
+        keepButtons.Single(b => b.DataContext == other).IsChecked = true;
+        Assert.Same(other, group.Keep);
+        Assert.Single(keepButtons, b => b.IsChecked == true);
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
+    [Fact]
+    public Task Settings_change_the_layout_and_the_move_option() => app.RunAsync(async () =>
+    {
+        var window = Show();
+        var model = window.ViewModel;
+        model.OpenSettingsCommand.Execute(null);
+        await HeadlessApp.CaptureAsync(window, "settings");
+
+        var toggles = window.GetVisualDescendants().OfType<CheckBox>().Where(c => c.IsEffectivelyVisible).ToList();
+        toggles[0].IsChecked = true;
+        Assert.True(model.Move);
+        var layouts = window.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible && c.ItemCount == MainViewModel.LayoutOptions.Count);
+        layouts.SelectedIndex = layouts.ItemCount - 1;
+        Assert.True(model.IsCustomLayout);
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
+    private static MainWindow Show()
+    {
+        HeadlessApp.BindingProblems.Clear();
+        var window = new MainWindow();
+        window.Show();
+        return window;
+    }
+
+    private static int CountPhotos(string folder) =>
+        Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.jpg", SearchOption.AllDirectories).Count() : 0;
+}

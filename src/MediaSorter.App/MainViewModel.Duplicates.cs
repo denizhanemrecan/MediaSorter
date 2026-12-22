@@ -1,9 +1,8 @@
 using System.Collections.ObjectModel;
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaSorter.Core.Duplicates;
-using Microsoft.Win32;
+using MediaSorter.Core.Tools;
 
 namespace MediaSorter.App;
 
@@ -57,11 +56,10 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task ChooseFoldersForDuplicates()
     {
-        var dialog = new OpenFolderDialog { Multiselect = true, Title = "Choose folders to search for duplicates" };
-        if (dialog.ShowDialog() != true)
+        var picked = await _folders.PickManyAsync("Choose folders to search for duplicates");
+        if (picked.Count == 0)
             return;
-        foreach (var folder in dialog.FolderNames.Where(f => !Sources.Contains(f, StringComparer.OrdinalIgnoreCase)))
-            Sources.Add(folder);
+        AddNewSources(picked);
         await FindDuplicates();
     }
 
@@ -112,15 +110,15 @@ public sealed partial class MainViewModel
         SamePixelsGroups.Clear();
         foreach (var group in report.SamePixels)
         {
-            var view = new DuplicateGroupView(group, OnDuplicatesChanged);
+            var view = new DuplicateGroupView(group, _thumbnails, OnDuplicatesChanged);
             foreach (var tile in view.Tiles.Skip(1))
                 tile.IsSelected = true;
             SamePixelsGroups.Add(view);
         }
         foreach (var group in report.Exact)
-            ExactGroups.Add(new DuplicateGroupView(group, OnDuplicatesChanged));
+            ExactGroups.Add(new DuplicateGroupView(group, _thumbnails, OnDuplicatesChanged));
         foreach (var group in report.Similar)
-            SimilarGroups.Add(new DuplicateGroupView(group, OnDuplicatesChanged));
+            SimilarGroups.Add(new DuplicateGroupView(group, _thumbnails, OnDuplicatesChanged));
 
         DuplicatesHeadline = ExactExtraCount switch
         {
@@ -155,7 +153,7 @@ public sealed partial class MainViewModel
     {
         if (IsBusy || picked.Count == 0)
             return;
-        var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var failed = new HashSet<string>(PathRules.Comparer);
         await RunBusy("Setting aside", async ct =>
         {
             var progress = ProgressReporter();

@@ -1,15 +1,16 @@
-using System.IO;
+using System.Runtime.Versioning;
 using System.Security.Principal;
 using System.Text;
 using System.Xml.Linq;
-using MediaSorter.Core.Inbox;
 using MediaSorter.Core.Tools;
 
-namespace MediaSorter.App;
+namespace MediaSorter.Core.Inbox;
 
-public sealed class WindowsInboxSchedule : IInboxSchedule
+[SupportedOSPlatform("windows")]
+public sealed class WindowsInboxSchedule(BackgroundCommand command) : IInboxSchedule
 {
-    public TimeSpan Interval => TimeSpan.FromMinutes(15);
+    public TimeSpan Interval => InboxSchedules.Interval;
+    public bool PausesOnBattery => true;
 
     private static string TaskName => $"MediaSorter inbox ({Environment.UserName})";
 
@@ -62,7 +63,7 @@ public sealed class WindowsInboxSchedule : IInboxSchedule
                 new XElement(ns + "Priority", 9)),
             new XElement(ns + "Actions", new XAttribute("Context", "Author"),
                 new XElement(ns + "Exec",
-                    new XElement(ns + "Command", Environment.ProcessPath),
-                    new XElement(ns + "Arguments", Program.BackgroundRunArgument))));
+                    new XElement(ns + "Command", command.Executable),
+                    new XElement(ns + "Arguments", command.Argument))));
     }
 }

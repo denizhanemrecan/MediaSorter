@@ -1,6 +1,3 @@
-using System.IO;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MediaSorter.Core.Duplicates;
 
@@ -10,11 +7,11 @@ public sealed partial class DuplicateGroupView : ObservableObject
 {
     private readonly Action _selectionChanged;
 
-    public DuplicateGroupView(DuplicateGroup group, Action selectionChanged)
+    public DuplicateGroupView(DuplicateGroup group, ThumbnailSource thumbnails, Action selectionChanged)
     {
         _selectionChanged = selectionChanged;
         Kind = group.Kind;
-        Tiles = [new DuplicateTile(group.Keep, this), .. group.Extras.Select(f => new DuplicateTile(f, this))];
+        Tiles = [new DuplicateTile(group.Keep, this, thumbnails), .. group.Extras.Select(f => new DuplicateTile(f, this, thumbnails))];
         _keep = Tiles[0];
     }
 
@@ -53,13 +50,13 @@ public sealed partial class DuplicateGroupView : ObservableObject
     }
 }
 
-public sealed partial class DuplicateTile(DuplicateFile file, DuplicateGroupView group) : ObservableObject
+public sealed partial class DuplicateTile(DuplicateFile file, DuplicateGroupView group, ThumbnailSource thumbnails) : ObservableObject
 {
-    private static readonly SemaphoreSlim Decoders = new(4);
-    private bool _thumbnailRequested;
+    private const int ThumbnailWidth = 260;
 
     public DuplicateFile File { get; } = file;
     public DuplicateGroupView Group { get; } = group;
+    public Thumbnail Thumbnail { get; } = new(file.Path, file.Type.Format, ThumbnailWidth, thumbnails);
     public string Name => Path.GetFileName(File.Path);
     public string Folder => Path.GetDirectoryName(File.Path) ?? "";
     public string Size => FormatSize(File.Size);
@@ -87,64 +84,13 @@ public sealed partial class DuplicateTile(DuplicateFile file, DuplicateGroupView
     public bool CanSelect => !IsKeep;
 
     [ObservableProperty] private bool _isSelected;
-    [ObservableProperty] private ImageSource? _thumbnailImage;
 
     partial void OnIsSelectedChanged(bool value) => Group.OnSelectionChanged();
-
-    public ImageSource? Thumbnail
-    {
-        get
-        {
-            if (!_thumbnailRequested)
-            {
-                _thumbnailRequested = true;
-                _ = LoadThumbnailAsync();
-            }
-            return ThumbnailImage;
-        }
-    }
-
-    partial void OnThumbnailImageChanged(ImageSource? value) => OnPropertyChanged(nameof(Thumbnail));
 
     internal void Refresh()
     {
         OnPropertyChanged(nameof(IsKeep));
         OnPropertyChanged(nameof(CanSelect));
-    }
-
-    private async Task LoadThumbnailAsync()
-    {
-        await Decoders.WaitAsync();
-        try
-        {
-            ThumbnailImage = await Task.Run(() => Decode(File.Path));
-        }
-        finally
-        {
-            Decoders.Release();
-        }
-    }
-
-    private static BitmapSource? Decode(string path)
-    {
-        try
-        {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-            image.DecodePixelWidth = 260;
-            image.StreamSource = stream;
-            image.EndInit();
-            image.Freeze();
-            return image;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException
-                                       or System.Runtime.InteropServices.COMException or FileFormatException)
-        {
-            return null;
-        }
     }
 
     public static string FormatSize(long bytes) => bytes switch

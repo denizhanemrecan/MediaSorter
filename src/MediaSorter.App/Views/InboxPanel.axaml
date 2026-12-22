@@ -1,0 +1,57 @@
+<UserControl x:Class="MediaSorter.App.Views.InboxPanel"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MediaSorter.App"
+             x:DataType="app:InboxViewModel">
+    <Grid>
+        <Border Background="{StaticResource Backdrop}" PointerPressed="OnBackdropPressed"/>
+        <Border Classes="sidePanel">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="24,18,16,8">
+                    <Button DockPanel.Dock="Right" Classes="subtle" Margin="0" Command="{Binding CloseCommand}" ToolTip.Tip="Close">
+                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource CloseIcon}" Width="15" Height="15"/>
+                    </Button>
+                    <TextBlock Text="Phone inbox" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="24,6,24,20">
+                        <TextBlock Text="Photos and videos that land in the inbox are moved into your Gallery by date." Classes="hint" FontSize="13"/>
+
+                        <TextBlock Text="1. INBOX FOLDER" Classes="header"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding BrowseInboxCommand}" Margin="8,0,0,0" AutomationProperties.Name="Choose inbox folder"/>
+                            <TextBox Text="{Binding Inbox, Mode=OneWay}" IsReadOnly="True" PlaceholderText="Where your phone sends files"/>
+                        </DockPanel>
+                        <TextBlock Text="Files leave this folder. If your phone keeps it in two-way sync, they are deleted on the phone too." Classes="hint"/>
+
+                        <TextBlock Text="2. GALLERY LOCATION" Classes="header"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding BrowseTargetCommand}" Margin="8,0,0,0" AutomationProperties.Name="Choose Gallery location"/>
+                            <TextBox Text="{Binding TargetRoot, Mode=OneWay}" IsReadOnly="True" PlaceholderText="Where the Gallery is"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding Preview}" Classes="hint" FontFamily="{StaticResource Mono}"/>
+
+                        <TextBlock Text="3. TURN IT ON" Classes="header"/>
+                        <CheckBox IsChecked="{Binding SortsAutomatically}" IsEnabled="{Binding CanSort}" AutomationProperties.Name="Sort automatically">
+                            <StackPanel>
+                                <TextBlock Text="Sort automatically" Classes="optionTitle"/>
+                                <TextBlock Text="{Binding ToggleHint}" Classes="hint"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <TextBlock Text="{Binding WaitingFiles}" Classes="hint"/>
+
+                        <WrapPanel Margin="0,16,0,0">
+                            <Button Content="Sort now" Command="{Binding SortNowCommand}"/>
+                            <Button Content="Undo last" Classes="subtle" Command="{Binding UndoCommand}"/>
+                            <Button Content="Open Gallery" Classes="subtle" Command="{Binding OpenGalleryCommand}"/>
+                        </WrapPanel>
+                        <Border Background="{StaticResource Surface}" CornerRadius="8" Padding="12,10" Margin="0,12,0,0"
+                                IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.AutomationId="InboxMessage"/>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

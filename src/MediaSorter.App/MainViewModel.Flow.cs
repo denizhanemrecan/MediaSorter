@@ -1,12 +1,11 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.IO;
-using System.Windows.Threading;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Planning;
-using Microsoft.Win32;
+using MediaSorter.Core.Tools;
 
 namespace MediaSorter.App;
 
@@ -17,8 +16,11 @@ public sealed partial class MainViewModel
 
     public IReadOnlyList<ResultCategory> Categories { get; private set; } = [];
     public IReadOnlyList<ResultCategory> Problems { get; private set; } = [];
-    public InboxViewModel Inbox { get; } = new(new WindowsInboxSchedule());
+    public InboxViewModel Inbox { get; }
     public bool HasFfmpeg => Ffmpeg is not null;
+    public string FfmpegNote => HasFfmpeg
+        ? "ffmpeg found: deep checks and recovery available"
+        : $"ffmpeg not found: deep checks and recovery are off ({FfmpegTools.InstallCommand})";
     public bool HasSources => Sources.Count > 0;
     public bool HasResults => Rows.Count > 0;
 
@@ -95,7 +97,7 @@ public sealed partial class MainViewModel
                 OnPropertyChanged(nameof(ExecuteLabel));
                 break;
             case nameof(IsBusy) when !IsBusy:
-                _dispatcher.BeginInvoke(DispatcherPriority.Background, RecheckIfStale);
+                Dispatcher.UIThread.Post(RecheckIfStale, DispatcherPriority.Background);
                 break;
         }
     }
@@ -113,14 +115,14 @@ public sealed partial class MainViewModel
         if (_countsQueued)
             return;
         _countsQueued = true;
-        _dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        Dispatcher.UIThread.Post(() =>
         {
             _countsQueued = false;
             foreach (var category in Categories)
                 category.Count = Rows.Count(category.Matches);
             foreach (var name in new[] { nameof(HasResults), nameof(Headline), nameof(ReadyText), nameof(ProblemText), nameof(ExecuteLabel), nameof(HasSetAsideGroups) })
                 OnPropertyChanged(name);
-        });
+        }, DispatcherPriority.Background);
     }
 
     private bool IsVisible(PlanRow row) =>
@@ -128,12 +130,7 @@ public sealed partial class MainViewModel
 
     public void AddSources(IEnumerable<string> paths)
     {
-        foreach (var path in paths)
-        {
-            var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
-            if (folder is not null && Directory.Exists(folder) && !Sources.Contains(folder, StringComparer.OrdinalIgnoreCase))
-                Sources.Add(folder);
-        }
+        AddNewSources(paths.Select(p => Directory.Exists(p) ? p : Path.GetDirectoryName(p)).OfType<string>().Where(Directory.Exists));
         if (!HasSources)
             return;
         if (string.IsNullOrWhiteSpace(TargetRoot))
@@ -168,11 +165,11 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand]
-    private void ChooseFolders()
+    private async Task ChooseFolders()
     {
-        var dialog = new OpenFolderDialog { Multiselect = true, Title = "Choose photo and video folders" };
-        if (dialog.ShowDialog() == true)
-            AddSources(dialog.FolderNames);
+        var picked = await _folders.PickManyAsync("Choose photo and video folders");
+        if (picked.Count > 0)
+            AddSources(picked);
     }
 
     [RelayCommand]

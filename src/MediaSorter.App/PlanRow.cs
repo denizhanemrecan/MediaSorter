@@ -1,12 +1,13 @@
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Planning;
 
 namespace MediaSorter.App;
 
-public sealed partial class PlanRow(PlanItem item, string targetRoot) : ObservableObject
+public sealed partial class PlanRow(PlanItem item, string targetRoot, ThumbnailSource thumbnails) : ObservableObject
 {
+    private const int PreviewWidth = 360;
+
     public PlanItem Item { get; private set; } = item;
     public bool IsKept { get; set; }
     public ClutterKind Clutter => Item.Media.Clutter;
@@ -23,6 +24,7 @@ public sealed partial class PlanRow(PlanItem item, string targetRoot) : Observab
 
     public string FileName => Path.GetFileName(Item.SourcePath);
     public string SourcePath => Item.SourcePath;
+    public Thumbnail? Preview => IsVideo ? null : new Thumbnail(SourcePath, Format, PreviewWidth, thumbnails);
     public string Format => Item.Media.Type.Kind == MediaKind.Unknown ? "?" : Item.Media.Type.Format;
     public string Kind => Item.Media.Type.Kind.ToString();
     public string Date => Item.Media.Date.Value == DateTime.MinValue ? "" : Item.Media.Date.Value.ToString("yyyy-MM-dd HH:mm");
@@ -72,6 +74,12 @@ public sealed partial class PlanRow(PlanItem item, string targetRoot) : Observab
         _ when Item.Category == PlanCategory.SetAside => "apart",
         _ => "ok"
     };
+
+    public bool IsDangerTone => Tone == "danger";
+    public bool IsWarnTone => Tone == "warn";
+    public bool IsInfoTone => Tone is "info" or "apart";
+    public bool IsPurpleTone => Tone == "purple";
+    public bool IsMutedTone => Tone == "muted";
 
     public bool Contains(string text) =>
         FileName.Contains(text, StringComparison.OrdinalIgnoreCase) ||

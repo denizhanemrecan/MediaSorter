@@ -1,13 +1,14 @@
 using CommunityToolkit.Mvvm.Input;
 using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Planning;
+using MediaSorter.Core.Tools;
 
 namespace MediaSorter.App;
 
 public sealed partial class MainViewModel
 {
     private readonly HashSet<ClutterKind> _setAsideKinds = [.. ClutterText.Kinds];
-    private readonly HashSet<string> _keptInGallery = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _keptInGallery = new(PathRules.Comparer);
     private Planner _planner = new();
 
     public IReadOnlyList<ResultCategory> SetAsideGroups { get; private set; } = [];
@@ -47,7 +48,7 @@ public sealed partial class MainViewModel
 
     private string HintFor(ClutterKind kind)
     {
-        var place = _setAsideKinds.Contains(kind) ? $"Go to {Planner.SetAsideFolder}\\{kind.FolderName()}." : "Stay in Gallery with the rest.";
+        var place = _setAsideKinds.Contains(kind) ? $"Go to {Path.Combine(Planner.SetAsideFolder, kind.FolderName())}." : "Stay in Gallery with the rest.";
         return kind == ClutterKind.Blurry ? $"{place} This is a guess, so have a look first." : place;
     }
 

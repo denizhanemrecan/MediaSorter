@@ -1,0 +1,31 @@
+<UserControl x:Class="MediaSorter.App.Views.StartView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MediaSorter.App"
+             x:DataType="app:MainViewModel">
+    <Grid Margin="40,10,40,40">
+        <Grid MaxWidth="760" MaxHeight="420">
+            <Rectangle x:Name="DropOutline" RadiusX="18" RadiusY="18" Stroke="{StaticResource StrongBorder}" StrokeThickness="2"
+                       StrokeDashArray="5,4" Fill="{StaticResource Surface}"/>
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="40">
+                <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource GalleryIcon}" Width="44" Height="44" HorizontalAlignment="Center" Foreground="{StaticResource Accent}"/>
+                <TextBlock Text="Drop your photo and video folders here" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,18,0,8"/>
+                <TextBlock Text="Every file is checked first. Nothing is copied or changed until you press the button." Foreground="{StaticResource Muted}"
+                           FontSize="14" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                <Button Classes="primary big" Command="{Binding ChooseFoldersCommand}" HorizontalAlignment="Center" Margin="0,26,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource FolderIcon}" Width="18" Height="18"/>
+                        <TextBlock Text="Choose folders" Margin="10,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,26,0,0">
+                    <TextBlock Text="Sort into" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ComboBox Width="330" ItemsSource="{x:Static app:MainViewModel.LayoutOptions}" SelectedItem="{Binding SelectedLayout}"
+                              AutomationProperties.Name="Folder layout"/>
+                </StackPanel>
+                <Button Content="Only look for duplicates" Classes="subtle link" HorizontalAlignment="Center" Margin="0,14,0,0"
+                        Command="{Binding ChooseFoldersForDuplicatesCommand}"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

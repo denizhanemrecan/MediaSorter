@@ -1,17 +1,13 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Diagnostics;
-using System.IO;
-using System.Windows;
-using System.Windows.Data;
-using System.Windows.Threading;
+using Avalonia.Collections;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaSorter.Core.Analysis;
+using MediaSorter.Core.Inbox;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Recovery;
 using MediaSorter.Core.Tools;
-using Microsoft.Win32;
 
 namespace MediaSorter.App;
 
@@ -37,18 +33,21 @@ public sealed partial class MainViewModel : ObservableObject
 
     private static readonly DateTime PreviewDate = new(2008, 3, 14);
 
-    private readonly Dispatcher _dispatcher = Application.Current.Dispatcher;
+    private readonly IFolderAccess _folders;
+    private readonly ThumbnailSource _thumbnails;
     private CancellationTokenSource? _cts;
     private SortPlan? _plan;
 
-    public MainViewModel()
+    public MainViewModel(IFolderAccess folders, IInboxSchedule schedule)
     {
-        RowsView = CollectionViewSource.GetDefaultView(Rows);
-        RowsView.Filter = o => o is PlanRow row && IsVisible(row);
+        _folders = folders;
+        Inbox = new InboxViewModel(schedule, folders);
+        RowsView = new DataGridCollectionView(Rows) { Filter = o => o is PlanRow row && IsVisible(row) };
         WireFlow();
         Ffmpeg = FfmpegTools.Locate();
+        _thumbnails = new ThumbnailSource(Ffmpeg);
         Log(Ffmpeg is null
-            ? "ffmpeg/ffprobe not found: photo verification and recovery are disabled. Install ffmpeg (winget install Gyan.FFmpeg) and restart."
+            ? $"ffmpeg/ffprobe not found: photo verification and recovery are disabled. Install ffmpeg ({FfmpegTools.InstallCommand}) and restart."
             : $"ffmpeg: {Ffmpeg.Ffmpeg}");
     }
 
@@ -56,7 +55,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<string> Sources { get; } = [];
     public ObservableCollection<PlanRow> Rows { get; } = [];
     public ObservableCollection<string> LogLines { get; } = [];
-    public ICollectionView RowsView { get; }
+    public DataGridCollectionView RowsView { get; }
     public string TemplateHelp => "Tokens: " + string.Join(" ", LayoutTemplate.Tokens);
 
     [ObservableProperty] private string? _selectedSource;
@@ -131,13 +130,12 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void AddSource()
+    private async Task AddSource()
     {
-        var dialog = new OpenFolderDialog { Multiselect = true, Title = "Select source folders" };
-        if (dialog.ShowDialog() != true)
+        var picked = await _folders.PickManyAsync("Select source folders");
+        if (picked.Count == 0)
             return;
-        foreach (var folder in dialog.FolderNames.Where(f => !Sources.Contains(f, StringComparer.OrdinalIgnoreCase)))
-            Sources.Add(folder);
+        AddNewSources(picked);
         InvalidatePlan();
         AnalyzeCommand.NotifyCanExecuteChanged();
     }
@@ -152,19 +150,14 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void BrowseTarget()
+    private async Task BrowseTarget()
     {
-        var dialog = new OpenFolderDialog { Title = "Select target folder" };
-        if (dialog.ShowDialog() == true)
-            TargetRoot = dialog.FolderName;
+        if (await _folders.PickOneAsync("Select target folder") is { } folder)
+            TargetRoot = folder;
     }
 
     [RelayCommand]
-    private void OpenTarget()
-    {
-        if (Directory.Exists(TargetRoot))
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{TargetRoot}\"") { UseShellExecute = true });
-    }
+    private Task OpenTarget() => _folders.OpenAsync(TargetRoot);
 
     private bool CanAnalyze() => !IsBusy && Sources.Count > 0 && !string.IsNullOrWhiteSpace(TargetRoot);
 
@@ -186,7 +179,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         Rows.Clear();
         foreach (var item in plan.Items)
-            Rows.Add(new PlanRow(item, options.TargetRoot) { IsKept = _keptInGallery.Contains(item.SourcePath) });
+            Rows.Add(new PlanRow(item, options.TargetRoot, _thumbnails) { IsKept = _keptInGallery.Contains(item.SourcePath) });
         _planner = planner;
         _plan = plan;
         PlanReady = plan.Items.Any(i => i.IsActionable);
@@ -374,7 +367,7 @@ public sealed partial class MainViewModel : ObservableObject
         VerifyPhotosByDecoding = VerifyPhotos && Ffmpeg is not null,
         DetectClutter = true,
         SetAside = _setAsideKinds.ToHashSet(),
-        KeepInGallery = _keptInGallery.ToHashSet(StringComparer.OrdinalIgnoreCase),
+        KeepInGallery = _keptInGallery.ToHashSet(PathRules.Comparer),
         FfmpegDirectory = Ffmpeg is null ? null : Path.GetDirectoryName(Ffmpeg.Ffmpeg)
     };
 
@@ -434,15 +427,28 @@ public sealed partial class MainViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(target))
             return false;
         var t = Path.TrimEndingDirectorySeparator(Path.GetFullPath(target)) + Path.DirectorySeparatorChar;
-        return sources.Any(s => t.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(s)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        return sources.Any(s => t.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(s)) + Path.DirectorySeparatorChar, PathRules.Comparison));
     }
 
-    private void OnUi(Action action)
+    public void ReportCrash(Exception error, string logPath)
     {
-        if (_dispatcher.CheckAccess())
+        Status = $"{error.Message} The operation was stopped; the app keeps running.";
+        Log($"Error: {error.Message} Details: {logPath}");
+        IsLogOpen = true;
+    }
+
+    private void AddNewSources(IEnumerable<string> folders)
+    {
+        foreach (var folder in folders.Where(f => !Sources.Contains(f, PathRules.Comparer)))
+            Sources.Add(folder);
+    }
+
+    private static void OnUi(Action action)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
             action();
         else
-            _dispatcher.BeginInvoke(action);
+            Dispatcher.UIThread.Post(action);
     }
 
     private void Log(string message) => OnUi(() =>

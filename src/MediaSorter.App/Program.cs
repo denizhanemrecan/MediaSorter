@@ -1,3 +1,4 @@
+using Avalonia;
 using MediaSorter.Core.Inbox;
 using MediaSorter.Core.Tools;
 
@@ -13,10 +14,10 @@ public static class Program
         if (args.Contains(BackgroundRunArgument))
             return RunInboxInBackground();
 
-        var app = new App();
-        app.InitializeComponent();
-        return app.Run();
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
+
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
 
     private static int RunInboxInBackground()
     {

@@ -1,0 +1,78 @@
+<UserControl x:Class="MediaSorter.App.Views.ReviewView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MediaSorter.App"
+             x:DataType="app:MainViewModel">
+    <UserControl.Resources>
+        <DataTemplate x:Key="ResultCard" x:DataType="app:ResultCategory">
+            <Border IsVisible="{Binding !IsEmpty}" Classes="card" Padding="20,14" Margin="0,0,0,10">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                        <Button Content="See files" Classes="subtle link" Margin="0,0,8,0"
+                                Command="{Binding $parent[Window].((app:MainViewModel)DataContext).ShowFilesCommand}" CommandParameter="{Binding}"/>
+                        <Button IsVisible="{Binding Fix, Converter={x:Static ObjectConverters.IsNotNull}}" Content="{Binding FixLabel}" Command="{Binding Fix}" Margin="0"/>
+                    </StackPanel>
+                    <Ellipse Width="10" Height="10" Fill="{Binding Tone}" VerticalAlignment="Top" Margin="0,6,14,0"/>
+                    <StackPanel>
+                        <TextBlock FontSize="15" FontWeight="SemiBold">
+                            <Run Text="{Binding Count, Mode=OneWay, StringFormat='{}{0:N0}'}"/>
+                            <Run Text="{Binding Label, Mode=OneWay}" Foreground="{StaticResource Fg}"/>
+                        </TextBlock>
+                        <TextBlock Text="{Binding Hint}" Classes="hint" FontSize="13"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="900" Margin="40,10,40,30">
+            <Border Classes="card" Padding="28,24">
+                <StackPanel>
+                    <TextBlock Text="{Binding Headline}" FontSize="26" FontWeight="SemiBold"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Ellipse Width="9" Height="9" Fill="{StaticResource Good}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding ReadyText}" FontSize="15" Margin="10,0,0,0"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Ellipse Width="9" Height="9" Fill="{StaticResource Warn}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding ProblemText}" FontSize="15" Margin="10,0,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <Button Classes="primary big" Command="{Binding SortCommand}" HorizontalAlignment="Left" Margin="0,24,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource DuplicatesIcon}" Width="18" Height="18"/>
+                            <TextBlock Text="{Binding ExecuteLabel}" Margin="10,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="Healthy files go to Gallery, damaged ones to Broken, in" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding TargetRoot}" FontFamily="{StaticResource Mono}" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        <Button Content="Change" Classes="subtle link" Margin="6,0,0,0" Command="{Binding OpenSettingsCommand}"/>
+                        <TextBlock Text="·" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <Button Content="See all files" Classes="subtle link" Margin="0" Command="{Binding ShowFilesCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card" Padding="20,14" Margin="0,12,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Find duplicates" Margin="16,0,0,0" VerticalAlignment="Center" Command="{Binding FindDuplicatesCommand}"/>
+                    <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource DuplicatesIcon}" Width="19" Height="19" Foreground="{StaticResource Accent}" VerticalAlignment="Top" Margin="0,2,14,0"/>
+                    <StackPanel>
+                        <TextBlock Text="Duplicate photos" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock Text="Finds identical copies and look-alike photos in these folders. Takes a few minutes on a big folder." Classes="hint" FontSize="13"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <StackPanel IsVisible="{Binding HasSetAsideGroups}">
+                <TextBlock Text="KEPT APART" Classes="header" Margin="4,26,0,10"/>
+                <ItemsControl ItemsSource="{Binding SetAsideGroups}" ItemTemplate="{StaticResource ResultCard}"/>
+            </StackPanel>
+
+            <TextBlock Text="NEEDS A LOOK" Classes="header" Margin="4,26,0,10"/>
+            <ItemsControl ItemsSource="{Binding Problems}" ItemTemplate="{StaticResource ResultCard}"/>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

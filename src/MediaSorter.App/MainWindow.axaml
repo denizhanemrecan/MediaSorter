@@ -1,0 +1,89 @@
+<Window x:Class="MediaSorter.App.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:MediaSorter.App"
+        xmlns:views="using:MediaSorter.App.Views"
+        x:DataType="app:MainViewModel"
+        Title="MediaSorter" Width="1240" Height="840" MinWidth="900" MinHeight="600"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Fg}" WindowStartupLocation="CenterScreen"
+        FontFamily="{StaticResource Text}" FontSize="13"
+        Icon="/Assets/app.ico" DragDrop.AllowDrop="True">
+    <Grid RowDefinitions="Auto,*,Auto,Auto">
+        <DockPanel Margin="22,14,16,8">
+            <StackPanel Orientation="Horizontal">
+                <Image Source="Assets/app.ico" Width="26" Height="26"/>
+                <TextBlock Text="MediaSorter" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Classes="subtle" Command="{Binding UndoRunCommand}" ToolTip.Tip="Put back the files of the last copy, move or rename">
+                    <StackPanel Orientation="Horizontal">
+                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource UndoIcon}" Width="16" Height="16"/>
+                        <TextBlock Text="Undo last run" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="subtle" Command="{Binding StartOverCommand}" IsVisible="{Binding HasSources}">
+                    <StackPanel Orientation="Horizontal">
+                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource RestartIcon}" Width="16" Height="16"/>
+                        <TextBlock Text="Start over" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="subtle" Command="{Binding FindDuplicatesCommand}" ToolTip.Tip="Find identical copies and look-alike photos in the chosen folders"
+                        IsVisible="{Binding HasSources}">
+                    <StackPanel Orientation="Horizontal">
+                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource DuplicatesIcon}" Width="16" Height="16"/>
+                        <TextBlock Text="Duplicates" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="subtle" Command="{Binding Inbox.OpenCommand}" ToolTip.Tip="Sort what your phone sends to a folder, by itself">
+                    <StackPanel Orientation="Horizontal">
+                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource PhoneIcon}" Width="16" Height="16"/>
+                        <TextBlock Text="Phone inbox" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="subtle" Margin="0" Command="{Binding OpenSettingsCommand}" ToolTip.Tip="Target folder, folder layout and checks">
+                    <StackPanel Orientation="Horizontal">
+                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource SettingsIcon}" Width="16" Height="16"/>
+                        <TextBlock Text="Settings" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </DockPanel>
+
+        <views:StartView Grid.Row="1" IsVisible="{Binding Screen, Converter={x:Static app:ScreenMatch.Instance}, ConverterParameter={x:Static app:AppScreen.Start}}"/>
+        <views:WorkingView Grid.Row="1" IsVisible="{Binding Screen, Converter={x:Static app:ScreenMatch.Instance}, ConverterParameter={x:Static app:AppScreen.Working}}"/>
+        <Panel Grid.Row="1" IsVisible="{Binding Screen, Converter={x:Static app:ScreenMatch.Instance}, ConverterParameter={x:Static app:AppScreen.Review}}">
+            <views:ReviewView IsVisible="{Binding !IsDetailsOpen}"/>
+            <views:FilesView IsVisible="{Binding IsDetailsOpen}"/>
+        </Panel>
+        <views:DuplicatesView Grid.Row="1" IsVisible="{Binding Screen, Converter={x:Static app:ScreenMatch.Instance}, ConverterParameter={x:Static app:AppScreen.Duplicates}}"/>
+        <views:DoneView Grid.Row="1" IsVisible="{Binding Screen, Converter={x:Static app:ScreenMatch.Instance}, ConverterParameter={x:Static app:AppScreen.Done}}"/>
+
+        <Border Grid.Row="2" Height="180" Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0"
+                IsVisible="{Binding IsLogOpen}">
+            <ListBox x:Name="LogList" ItemsSource="{Binding LogLines}" FontFamily="{StaticResource Mono}" FontSize="11" Margin="8,6"/>
+        </Border>
+
+        <Border Grid.Row="3" Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0">
+            <Grid>
+                <ProgressBar VerticalAlignment="Top" Height="2" Maximum="1" Background="Transparent"
+                             Value="{Binding ProgressValue, Mode=OneWay}" IsIndeterminate="{Binding ProgressIndeterminate}"
+                             IsVisible="{Binding IsBusy}"/>
+                <DockPanel Margin="20,5,10,5">
+                    <Button DockPanel.Dock="Right" Classes="subtle" Margin="0" Command="{Binding ToggleLogCommand}" ToolTip.Tip="Show or hide the technical log">
+                        <StackPanel Orientation="Horizontal">
+                            <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource HistoryIcon}" Width="15" Height="15" Foreground="{StaticResource Muted}"/>
+                            <TextBlock Text="Log" Margin="6,0,0,0" Foreground="{StaticResource Muted}"/>
+                        </StackPanel>
+                    </Button>
+                    <Button DockPanel.Dock="Right" Content="Cancel" Classes="subtle" Command="{Binding CancelCommand}" Foreground="{StaticResource Danger}"
+                            IsVisible="{Binding IsBusy}"/>
+                    <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"
+                               AutomationProperties.AutomationId="StatusText"/>
+                </DockPanel>
+            </Grid>
+        </Border>
+
+        <views:SettingsPanel Grid.RowSpan="4" IsVisible="{Binding IsSettingsOpen}"/>
+        <views:InboxPanel Grid.RowSpan="4" DataContext="{Binding Inbox}" IsVisible="{Binding IsOpen}"/>
+    </Grid>
+</Window>

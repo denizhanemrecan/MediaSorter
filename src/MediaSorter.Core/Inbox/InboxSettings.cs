@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Inbox;
 
@@ -8,9 +9,8 @@ public sealed record InboxSettings
     public string TargetRoot { get; init; } = "";
     public bool Enabled { get; init; }
 
-    private static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MediaSorter");
-    private static string SettingsPath => Path.Combine(Folder, "inbox.json");
-    private static string ReportPath => Path.Combine(Folder, "inbox-last-run.json");
+    private static string SettingsPath => Path.Combine(AppFolder.Path, "inbox.json");
+    private static string ReportPath => Path.Combine(AppFolder.Path, "inbox-last-run.json");
 
     public InboxJob Job => new(Inbox, TargetRoot);
 

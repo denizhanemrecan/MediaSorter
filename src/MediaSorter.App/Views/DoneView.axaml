@@ -1,0 +1,24 @@
+<UserControl x:Class="MediaSorter.App.Views.DoneView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MediaSorter.App"
+             x:DataType="app:MainViewModel">
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560">
+        <Border Width="64" Height="64" CornerRadius="32" Background="{StaticResource GoodSoft}" HorizontalAlignment="Center">
+            <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource DoneIcon}" Width="28" Height="28" HorizontalAlignment="Center" Foreground="{StaticResource Good}"/>
+        </Border>
+        <TextBlock Text="{Binding DoneHeadline}" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,18,0,6"/>
+        <TextBlock Text="Healthy files are in Gallery, sorted by date. Damaged ones are kept apart in Broken." Foreground="{StaticResource Muted}"
+                   FontSize="14" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,24,0,0">
+            <Button Classes="primary big" Command="{Binding OpenTargetCommand}">
+                <StackPanel Orientation="Horizontal">
+                    <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource OpenFolderIcon}" Width="18" Height="18"/>
+                    <TextBlock Text="Open folder" Margin="10,0,0,0"/>
+                </StackPanel>
+            </Button>
+            <Button Content="Undo" Padding="18,11" FontSize="15" Command="{Binding UndoRunCommand}"/>
+            <Button Content="Sort more" Padding="18,11" FontSize="15" Margin="0" Command="{Binding StartOverCommand}"/>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

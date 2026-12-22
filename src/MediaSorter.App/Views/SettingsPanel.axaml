@@ -1,0 +1,116 @@
+<UserControl x:Class="MediaSorter.App.Views.SettingsPanel"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MediaSorter.App"
+             x:DataType="app:MainViewModel">
+    <Grid>
+        <Border Background="{StaticResource Backdrop}" PointerPressed="OnBackdropPressed"/>
+        <Border Classes="sidePanel">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="24,18,16,8">
+                    <Button DockPanel.Dock="Right" Classes="subtle" Margin="0" Command="{Binding CloseSettingsCommand}" ToolTip.Tip="Close">
+                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource CloseIcon}" Width="15" Height="15"/>
+                    </Button>
+                    <TextBlock Text="Settings" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="24,14">
+                    <Button Content="Done" Classes="primary" Margin="0" HorizontalAlignment="Right" Command="{Binding CloseSettingsCommand}"/>
+                </Border>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="24,6,24,20">
+                        <TextBlock Text="TARGET FOLDER" Classes="header" Margin="0,8,0,6"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Command="{Binding BrowseTargetCommand}" Margin="8,0,0,0"/>
+                            <TextBox Text="{Binding TargetRoot}" PlaceholderText="Where the sorted files go"/>
+                        </DockPanel>
+                        <TextBlock Text="Gallery, Broken and Recovered are created here." Classes="hint"/>
+
+                        <TextBlock Text="SOURCE FOLDERS" Classes="header"/>
+                        <ItemsControl ItemsSource="{Binding Sources}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Border Background="{StaticResource Surface}" CornerRadius="6" Padding="10,4" Margin="0,0,0,4">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Classes="subtle" Margin="0" ToolTip.Tip="Remove"
+                                                    Command="{Binding $parent[Window].((app:MainViewModel)DataContext).RemoveFolderCommand}" CommandParameter="{Binding}">
+                                                <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource CloseIcon}" Width="13" Height="13" Foreground="{StaticResource Muted}"/>
+                                            </Button>
+                                            <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Content="Add folders…" Command="{Binding AddSourceCommand}" HorizontalAlignment="Left" Margin="0,4,0,0"/>
+
+                        <TextBlock Text="FOLDER LAYOUT" Classes="header"/>
+                        <ComboBox ItemsSource="{x:Static app:MainViewModel.LayoutOptions}" SelectedItem="{Binding SelectedLayout}"/>
+                        <StackPanel IsVisible="{Binding IsCustomLayout}" Margin="0,8,0,0">
+                            <TextBox Text="{Binding CustomTemplate}" FontFamily="{StaticResource Mono}"/>
+                            <TextBlock Text="{Binding TemplateHelp}" Classes="hint"/>
+                        </StackPanel>
+                        <Border Background="{StaticResource Surface}" CornerRadius="8" Padding="12,10" Margin="0,8,0,0">
+                            <TextBlock Text="{Binding LayoutPreview}" FontFamily="{StaticResource Mono}" FontSize="12" TextWrapping="Wrap"/>
+                        </Border>
+
+                        <TextBlock Text="OPTIONS" Classes="header"/>
+                        <CheckBox IsChecked="{Binding Move}">
+                            <StackPanel>
+                                <TextBlock Text="Move instead of copy" Classes="optionTitle"/>
+                                <TextBlock Text="Empties the sources. Undo can put files back." Classes="hint"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox IsChecked="{Binding VerifyPhotos}">
+                            <StackPanel>
+                                <TextBlock Text="Open every photo to check it" Classes="optionTitle"/>
+                                <TextBlock Text="Finds photos that look fine but are corrupt inside." Classes="hint"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox IsChecked="{Binding DeepVerify}">
+                            <StackPanel>
+                                <TextBlock Text="Play through every video" Classes="optionTitle"/>
+                                <TextBlock Text="Slower; finds videos that stop halfway." Classes="hint"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox IsChecked="{Binding FixExtensions}">
+                            <StackPanel>
+                                <TextBlock Text="Give copies their real extension" Classes="optionTitle"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox IsChecked="{Binding SkipDuplicates}">
+                            <StackPanel>
+                                <TextBlock Text="Keep only one of exact duplicates" Classes="optionTitle"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox IsChecked="{Binding IncludeUnknown}">
+                            <StackPanel>
+                                <TextBlock Text="Also copy files that aren't media" Classes="optionTitle"/>
+                                <TextBlock Text="They go to the Other folder." Classes="hint"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <DockPanel Margin="0,8,0,0">
+                            <ComboBox DockPanel.Dock="Right" Width="84" ItemsSource="{x:Static app:MainViewModel.Rotations}" SelectedItem="{Binding RecoveryRotation}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="x:Int32">
+                                        <TextBlock Text="{Binding StringFormat='{}{0}°'}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <StackPanel>
+                                <TextBlock Text="Rotate recovered videos" Classes="optionTitle"/>
+                                <TextBlock Text="Recovery loses orientation; phone clips usually need 90°." Classes="hint"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                            <Panel Width="8" Height="8" VerticalAlignment="Center">
+                                <Ellipse Fill="{StaticResource Good}" IsVisible="{Binding HasFfmpeg}"/>
+                                <Ellipse Fill="{StaticResource Danger}" IsVisible="{Binding !HasFfmpeg}"/>
+                            </Panel>
+                            <TextBlock Text="{Binding FfmpegNote}" Margin="8,0,0,0" FontSize="12" Foreground="{StaticResource Muted}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

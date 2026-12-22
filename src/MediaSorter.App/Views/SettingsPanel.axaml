@@ -54,7 +54,7 @@
                         </Border>
 
                         <TextBlock Text="OPTIONS" Classes="header"/>
-                        <CheckBox IsChecked="{Binding Move}">
+                        <CheckBox IsChecked="{Binding Move}" IsVisible="{Binding !IsImporting}">
                             <StackPanel>
                                 <TextBlock Text="Move instead of copy" Classes="optionTitle"/>
                                 <TextBlock Text="Empties the sources. Undo can put files back." Classes="hint"/>

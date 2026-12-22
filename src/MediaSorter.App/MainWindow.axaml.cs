@@ -3,22 +3,30 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using MediaSorter.Core.Import;
 using MediaSorter.Core.Inbox;
 
 namespace MediaSorter.App;
 
 public partial class MainWindow : Window
 {
+    private static readonly TimeSpan DeviceLookInterval = TimeSpan.FromSeconds(3);
+
     private readonly ListBox _logList;
 
     public MainViewModel ViewModel { get; }
 
-    public MainWindow()
+    public MainWindow() : this(ImportDevice.FindConnected)
+    {
+    }
+
+    public MainWindow(Func<IReadOnlyList<ImportDevice>> findDevices)
     {
         AvaloniaXamlLoader.Load(this);
         _logList = this.GetControl<ListBox>("LogList");
         var background = new BackgroundCommand(Environment.ProcessPath ?? "", Program.BackgroundRunArgument);
-        ViewModel = new MainViewModel(new WindowFolderAccess(this), InboxSchedules.ForThisSystem(background));
+        ViewModel = new MainViewModel(new WindowFolderAccess(this), InboxSchedules.ForThisSystem(background), findDevices);
         DataContext = ViewModel;
         ViewModel.LogLines.CollectionChanged += ScrollToLastLogLine;
 
@@ -27,6 +35,20 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DropEvent, (_, e) => TakeDroppedFolders(e));
         if (OperatingSystem.IsWindows())
             WindowsTitleBar.UseSurfaceColor(this);
+        LookForDevicesWhileActive();
+    }
+
+    private void LookForDevicesWhileActive()
+    {
+        var timer = new DispatcherTimer(DeviceLookInterval, DispatcherPriority.Background, (_, _) => _ = ViewModel.LookForDevicesAsync());
+        timer.Stop();
+        Activated += (_, _) =>
+        {
+            _ = ViewModel.LookForDevicesAsync();
+            timer.Start();
+        };
+        Deactivated += (_, _) => timer.Stop();
+        Closed += (_, _) => timer.Stop();
     }
 
     private void ScrollToLastLogLine(object? sender, NotifyCollectionChangedEventArgs e)

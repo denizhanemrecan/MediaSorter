@@ -3,12 +3,18 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to package and publish
+        required: true
 
 permissions:
   contents: write
 
 env:
   AVALONIA_TELEMETRY_OPTOUT: "1"
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   package:
@@ -17,11 +23,13 @@ jobs:
         include:
           - { os: windows-latest, rid: win-x64 }
           - { os: ubuntu-latest, rid: linux-x64 }
-          - { os: macos-latest, rid: osx-arm64 }
-          - { os: macos-latest, rid: osx-x64 }
+          - { os: macos-15-intel, rid: osx-arm64 }
+          - { os: macos-15-intel, rid: osx-x64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
@@ -33,7 +41,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $name = "MediaSorter-${{ github.ref_name }}-win-x64"
+          $name = "MediaSorter-${{ env.TAG }}-win-x64"
           $out = "dist/$name"
           dotnet publish src/MediaSorter.App -c Release -r win-x64 --self-contained -o "$out/app"
           dotnet publish src/MediaSorter.Cli -c Release -r win-x64 --self-contained -o "$out/cli"
@@ -43,7 +51,7 @@ jobs:
           Compress-Archive -Path "$out" -DestinationPath "dist/$name.zip"
       - name: Package for Linux and macOS
         if: runner.os != 'Windows'
-        run: packaging/package.sh ${{ matrix.rid }} ${{ github.ref_name }}
+        run: packaging/package.sh ${{ matrix.rid }} ${{ env.TAG }}
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.rid }}
@@ -56,12 +64,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
           files: dist/*
           body_path: RELEASE_NOTES.md
           generate_release_notes: true

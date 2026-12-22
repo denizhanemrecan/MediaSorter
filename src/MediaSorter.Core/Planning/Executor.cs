@@ -7,6 +7,8 @@ namespace MediaSorter.Core.Planning;
 
 public sealed record ExecutionResult(int Succeeded, int Failed, IReadOnlyList<string> Errors, string JournalPath);
 
+internal sealed record VerifiedCopy(string Source, string Destination, string Hash, string JournalPath);
+
 internal sealed record PendingMove(string Source, string Destination, Func<string?>? Refuse = null);
 
 public static class Executor
@@ -14,8 +16,12 @@ public static class Executor
     internal const string TargetLock = "target";
 
     internal const string InboxJournal = "inbox";
+    internal const string UndoneExtension = ".undone";
 
-    public static async Task<ExecutionResult> ExecuteAsync(SortPlan plan, IProgress<ProgressInfo>? progress, CancellationToken ct)
+    public static Task<ExecutionResult> ExecuteAsync(SortPlan plan, IProgress<ProgressInfo>? progress, CancellationToken ct) =>
+        ExecuteAsync(plan, progress, ct, onVerifiedCopy: null);
+
+    internal static async Task<ExecutionResult> ExecuteAsync(SortPlan plan, IProgress<ProgressInfo>? progress, CancellationToken ct, Action<VerifiedCopy>? onVerifiedCopy)
     {
         var actionable = plan.Items.Where(i => i.IsActionable).ToList();
         var stateDir = Path.Combine(Path.GetFullPath(plan.Options.TargetRoot), Planner.StateFolder);
@@ -34,16 +40,23 @@ public static class Executor
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(item.Destination)!);
+                string? verifiedHash = null;
                 if (item.Action == PlanAction.Move)
                 {
                     await VerifiedMove.MoveAsync(item.SourcePath, item.Destination!, ct).ConfigureAwait(false);
+                }
+                else if (onVerifiedCopy is not null)
+                {
+                    verifiedHash = await VerifiedMove.CopyAsync(item.SourcePath, item.Destination!, ct).ConfigureAwait(false);
                 }
                 else
                 {
                     await CopyAsync(item.SourcePath, item.Destination!, ct).ConfigureAwait(false);
                 }
                 await journal.WriteLineAsync(new JournalEntry(item.Action == PlanAction.Move ? JournalEntry.Move : JournalEntry.Copy, item.SourcePath, item.Destination!).Format()).ConfigureAwait(false);
-                await journal.FlushAsync(ct).ConfigureAwait(false);
+                await journal.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+                if (verifiedHash is not null)
+                    onVerifiedCopy!(new VerifiedCopy(item.SourcePath, item.Destination!, verifiedHash, journalPath));
                 ok++;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -144,7 +157,7 @@ public static class Executor
         if (isInbox)
             InboxState.HoldUndone(targetRoot, putBack);
         if (errors.Count == 0)
-            File.Move(journalPath, journalPath + ".undone", overwrite: true);
+            File.Move(journalPath, journalPath + UndoneExtension, overwrite: true);
         return new ExecutionResult(ok, errors.Count, errors, journalPath);
     }
 

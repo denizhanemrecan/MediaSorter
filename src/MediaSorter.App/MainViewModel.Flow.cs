@@ -38,12 +38,15 @@ public sealed partial class MainViewModel
     private int ReadyCount => Rows.Count(r => r.Item.IsActionable && r.Item.Category == PlanCategory.Gallery);
     private int ActionableCount => Rows.Count(r => r.Item.IsActionable);
     private int ProblemCount => Rows.Count(r => r.Tone is not ("ok" or "apart"));
-    private string Verb => Move ? "Move" : "Copy";
+    private string Verb => MovesFiles ? "Move" : "Copy";
     private string TargetName => Path.GetFileName(Path.TrimEndingDirectorySeparator(TargetRoot)) is { Length: > 0 } name ? name : TargetRoot;
 
-    public string Headline => $"{Rows.Count:N0} files checked";
+    public string Headline => _importScan is { } scan && IsImporting ? $"{Count(scan.Found, "file", "files")} on {ImportDevice!.Name}" : $"{Rows.Count:N0} files checked";
     public string ReadyText => ReadyCount switch
     {
+        0 when IsImporting => "Nothing new to import.",
+        1 when IsImporting => "1 photo or video is new and ready to import.",
+        var n when IsImporting => $"{n:N0} photos and videos are new and ready to import.",
         0 => "No healthy photos or videos were found.",
         1 => "1 photo or video is fine and ready to sort by date.",
         var n => $"{n:N0} photos and videos are fine and ready to sort by date."
@@ -51,8 +54,8 @@ public sealed partial class MainViewModel
     public string ProblemText => ProblemCount == 0
         ? "No problems found."
         : $"{ProblemCount:N0} need a look. Each group below says what is wrong and what can be done.";
-    public string ExecuteLabel => $"{Verb} {ActionableCount:N0} files to “{TargetName}”";
-    public string DoneHeadline => $"Done. {CompletedCount:N0} files {(Move ? "moved" : "copied")}.";
+    public string ExecuteLabel => IsImporting && ActionableCount == 0 ? "Nothing to import" : $"{Verb} {Count(ActionableCount, "file", "files")} to “{TargetName}”";
+    public string DoneHeadline => $"Done. {Count(CompletedCount, "file", "files")} {(MovesFiles ? "moved" : "copied")}.";
 
     partial void OnSelectedCategoryChanged(ResultCategory? value) => RowsView.Refresh();
     partial void OnSearchChanged(string value) => RowsView.Refresh();
@@ -83,6 +86,7 @@ public sealed partial class MainViewModel
         Sources.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasSources));
+            OnPropertyChanged(nameof(CanLookForDuplicates));
             AnalyzeCommand.NotifyCanExecuteChanged();
         };
         Rows.CollectionChanged += OnRowsChanged;
@@ -104,7 +108,7 @@ public sealed partial class MainViewModel
 
     private void RecheckIfStale()
     {
-        if (!IsBusy && !_checking && !IsSettingsOpen && _plan is null && HasResults && Screen == AppScreen.Review && Status != "Cancelled.")
+        if (!IsBusy && !_checking && !IsSettingsOpen && _plan is null && (HasResults || IsImporting) && Screen == AppScreen.Review && Status != "Cancelled.")
             _ = CheckAsync();
     }
 
@@ -130,6 +134,7 @@ public sealed partial class MainViewModel
 
     public void AddSources(IEnumerable<string> paths)
     {
+        EndImport();
         AddNewSources(paths.Select(p => Directory.Exists(p) ? p : Path.GetDirectoryName(p)).OfType<string>().Where(Directory.Exists));
         if (!HasSources)
             return;
@@ -152,6 +157,7 @@ public sealed partial class MainViewModel
             return;
         _checking = true;
         IsDetailsOpen = false;
+        DescribeCheck();
         Screen = AppScreen.Working;
         try
         {
@@ -160,7 +166,7 @@ public sealed partial class MainViewModel
         finally
         {
             _checking = false;
-            Screen = HasResults ? AppScreen.Review : AppScreen.Start;
+            Screen = HasResults || IsImporting && _importScan is not null ? AppScreen.Review : AppScreen.Start;
         }
     }
 
@@ -204,6 +210,7 @@ public sealed partial class MainViewModel
     {
         if (IsBusy)
             return;
+        EndImport();
         Sources.Clear();
         Rows.Clear();
         _keptInGallery.Clear();

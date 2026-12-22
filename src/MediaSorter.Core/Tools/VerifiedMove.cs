@@ -15,31 +15,7 @@ public static class VerifiedMove
             return;
         }
 
-        var staging = stagingDirectory ?? Path.GetDirectoryName(destination)!;
-        Directory.CreateDirectory(staging);
-        var partial = Path.Combine(staging, $".{Guid.NewGuid():N}{PartialExtension}");
-        try
-        {
-            await using (var src = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
-            {
-                var written = await CopyAndHashAsync(src, partial, ct).ConfigureAwait(false);
-                await using (var copy = new FileStream(partial, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
-                {
-                    var readBack = await SHA256.HashDataAsync(copy, ct).ConfigureAwait(false);
-                    if (!written.AsSpan().SequenceEqual(readBack))
-                        throw new IOException("the copy does not match the original; the original was kept");
-                }
-                File.SetCreationTimeUtc(partial, File.GetCreationTimeUtc(source));
-                File.SetLastWriteTimeUtc(partial, File.GetLastWriteTimeUtc(source));
-            }
-            File.Move(partial, destination, overwrite: false);
-        }
-        catch
-        {
-            TryDelete(partial);
-            throw;
-        }
-
+        await CopyAsync(source, destination, ct, stagingDirectory).ConfigureAwait(false);
         try
         {
             var attributes = File.GetAttributes(source);
@@ -50,6 +26,36 @@ public static class VerifiedMove
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             TryDelete(destination);
+            throw;
+        }
+    }
+
+    public static async Task<string> CopyAsync(string source, string destination, CancellationToken ct, string? stagingDirectory = null)
+    {
+        var staging = stagingDirectory ?? Path.GetDirectoryName(destination)!;
+        Directory.CreateDirectory(staging);
+        var partial = Path.Combine(staging, $".{Guid.NewGuid():N}{PartialExtension}");
+        try
+        {
+            byte[] written;
+            await using (var src = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                written = await CopyAndHashAsync(src, partial, ct).ConfigureAwait(false);
+                await using (var copy = new FileStream(partial, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                {
+                    var readBack = await SHA256.HashDataAsync(copy, ct).ConfigureAwait(false);
+                    if (!written.AsSpan().SequenceEqual(readBack))
+                        throw new IOException("the copy does not match the original; the original was kept");
+                }
+                File.SetCreationTimeUtc(partial, File.GetCreationTimeUtc(source));
+                File.SetLastWriteTimeUtc(partial, File.GetLastWriteTimeUtc(source));
+            }
+            File.Move(partial, destination, overwrite: false);
+            return Convert.ToHexString(written);
+        }
+        catch
+        {
+            TryDelete(partial);
             throw;
         }
     }

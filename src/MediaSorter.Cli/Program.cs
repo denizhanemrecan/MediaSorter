@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Duplicates;
+using MediaSorter.Core.Import;
 using MediaSorter.Core.Inbox;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Recovery;
@@ -23,6 +24,7 @@ try
         "plan" => await Sort(args.Skip(1).ToArray(), execute: false, cts.Token),
         "run" => await Sort(args.Skip(1).ToArray(), execute: true, cts.Token),
         "duplicates" => await Duplicates(args.Skip(1).ToArray(), cts.Token),
+        "import" => await Import(args.Skip(1).ToArray(), cts.Token),
         "inbox" => await Inbox(args.Skip(1).ToArray(), cts.Token),
         "undo" => await Undo(args.Skip(1).ToArray(), cts.Token),
         "recover" => await Recover(args.Skip(1).ToArray(), cts.Token),
@@ -54,6 +56,10 @@ static int Usage()
                             file info, and photos that look the same (a guess)
                             --move sets identical copies aside in <target>/Duplicates (default target: first dir);
                             the other two are only listed. "undo --target <dir>" puts the files back
+        mediasorter import  [--from <dir>] --target <dir> [--dry-run] [--include-removed] [--set-aside <k>]
+                            copies only what <target> doesn't have yet from a memory card or folder;
+                            nothing on it is changed. Without --from it uses the connected card.
+                            Files you removed after an earlier import are skipped unless --include-removed
         mediasorter inbox   --inbox <dir> --target <dir>
                             one pass: moves finished photos and videos from the inbox into <target>/Gallery
         mediasorter undo    --target <dir> [--journal <file>] [--inbox-run]
@@ -148,6 +154,47 @@ static async Task<int> Sort(string[] args, bool execute, CancellationToken ct)
         Console.Error.WriteLine(error);
     Console.WriteLine($"done: {result.Succeeded} ok, {result.Failed} failed. journal: {result.JournalPath}");
     return result.Failed == 0 ? 0 : 3;
+}
+
+static async Task<int> Import(string[] args, CancellationToken ct)
+{
+    var a = new Args(args);
+    var options = Importer.CopyOnly(new SortOptions
+    {
+        Sources = [a.Value("--from") ?? OnlyConnectedCard()],
+        TargetRoot = a.Required("--target"),
+        Template = a.Value("--template") ?? LayoutTemplate.KindFirst,
+        DetectClutter = a.Has("--set-aside"),
+        SetAside = ParseClutter(a.Value("--set-aside"))
+    });
+
+    var progress = new ConsoleProgress();
+    var scan = await Importer.ScanAsync(new Planner(), options, a.Has("--include-removed"), progress, ct);
+    progress.Finish();
+    foreach (var item in scan.Plan.Items.Where(i => i.IsActionable))
+        Console.WriteLine($"{Path.GetFileName(item.SourcePath)} -> {Path.GetRelativePath(options.TargetRoot, item.Destination!)}");
+    Console.WriteLine($"found {scan.Found}, new {scan.Plan.Items.Count(i => i.IsActionable)}, already there {scan.InGallery}, removed earlier {scan.RemovedEarlier}, " +
+                      $"{scan.Plan.ActionableBytes / 1024.0 / 1024.0:N1} MB to copy");
+    if (a.Has("--dry-run") || !scan.Plan.Items.Any(i => i.IsActionable))
+        return 0;
+
+    var result = await Importer.RunAsync(scan.Plan, progress, ct);
+    progress.Finish();
+    foreach (var error in result.Errors)
+        Console.Error.WriteLine(error);
+    Console.WriteLine($"done: {result.Succeeded} ok, {result.Failed} failed. journal: {result.JournalPath}");
+    return result.Failed == 0 ? 0 : 3;
+}
+
+static string OnlyConnectedCard()
+{
+    var cards = ImportDevice.FindConnected();
+    return cards.Count switch
+    {
+        1 => cards[0].Root,
+        0 => throw new ArgumentException("No memory card with photos found. Use --from <dir>."),
+        _ => throw new ArgumentException($"More than one card found ({string.Join(", ", cards.Select(c => c.Root))}). Choose with --from <dir>.")
+    };
 }
 
 static IReadOnlySet<ClutterKind> ParseClutter(string? value)
@@ -394,7 +441,7 @@ sealed class Args
     private readonly List<(string Key, string? Value)> _named = [];
     public List<string> Positional { get; } = [];
 
-    private static readonly HashSet<string> Switches = ["--move", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--no-video-verify", "--no-photo-verify", "--no-similar", "--inbox-run", "--json"];
+    private static readonly HashSet<string> Switches = ["--move", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--no-video-verify", "--no-photo-verify", "--no-similar", "--inbox-run", "--json", "--dry-run", "--include-removed"];
 
     public Args(string[] args)
     {

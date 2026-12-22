@@ -1,0 +1,37 @@
+using MediaSorter.Core.Analysis;
+
+namespace MediaSorter.Core.Duplicates;
+
+public enum DuplicateKind
+{
+    Exact,
+    SamePixels,
+    Similar
+}
+
+public sealed record DuplicateOptions
+{
+    public required IReadOnlyList<string> Sources { get; init; }
+    public required string TargetRoot { get; init; }
+    public bool FindSimilar { get; init; } = true;
+    public int MaxParallelism { get; init; } = Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
+    public string? FfmpegDirectory { get; init; }
+}
+
+public sealed record DuplicateFile(string Path, string Root, long Size, DateTime ModifiedUtc, FileType Type,
+    int Width = 0, int Height = 0, bool IsDamaged = false, double Similarity = 1,
+    bool HasCaptureDate = false, bool HasLocation = false);
+
+public sealed record DuplicateGroup(DuplicateKind Kind, DuplicateFile Keep, IReadOnlyList<DuplicateFile> Extras)
+{
+    public long ExtraBytes => Extras.Sum(f => f.Size);
+    public IEnumerable<DuplicateMove> Moves => Extras.Select(f => new DuplicateMove(f, Keep));
+}
+
+public sealed record DuplicateMove(DuplicateFile File, DuplicateFile Kept);
+
+public sealed record DuplicateReport(IReadOnlyList<DuplicateGroup> Exact, IReadOnlyList<DuplicateGroup> Similar, int FilesScanned,
+    string? SimilarSkippedReason = null)
+{
+    public IReadOnlyList<DuplicateGroup> SamePixels { get; init; } = [];
+}

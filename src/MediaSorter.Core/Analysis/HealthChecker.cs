@@ -10,10 +10,11 @@ public enum HealthStatus
     Broken
 }
 
-public sealed record HealthReport(HealthStatus Status, string Reason)
+public sealed record HealthReport(HealthStatus Status, string Reason, Defect Defect = Defect.None, long? MediaEnd = null)
 {
     public static readonly HealthReport Ok = new(HealthStatus.Ok, string.Empty);
-    public static HealthReport Broken(string reason) => new(HealthStatus.Broken, reason);
+    public static HealthReport Broken(string reason, Defect defect = Defect.Corrupt) => new(HealthStatus.Broken, reason, defect);
+    public static HealthReport Concatenated(string reason, long mediaEnd) => new(HealthStatus.Broken, reason, Defect.Concatenated, mediaEnd);
     public bool IsBroken => Status == HealthStatus.Broken;
 }
 
@@ -24,6 +25,8 @@ public sealed record VerifyOptions(FfmpegTools? Ffmpeg, bool DecodePhotos, bool 
 
 public static class HealthChecker
 {
+    private const long MaxHarmlessTrailingBytes = 64 * 1024;
+    private const int TrailingSampleBytes = 1024 * 1024;
     private static readonly string[] DecodableStills = ["JPEG", "PNG", "GIF", "WEBP", "BMP", "TIFF"];
 
     public static async Task<HealthReport> CheckAsync(string path, FileType type, VerifyOptions verify, CancellationToken ct)
@@ -40,10 +43,8 @@ public static class HealthChecker
             if (report.IsBroken || verify.Ffmpeg is null)
                 return report;
 
-            // Structure alone misses carved files whose markers are intact but whose entropy data
-            // belongs to other files; only a real decode catches those.
             if (verify.DecodePhotos && type.Kind == MediaKind.Photo && DecodableStills.Contains(type.Format))
-                return await verify.Ffmpeg.VerifyImageAsync(path, ct).ConfigureAwait(false);
+                return await verify.Ffmpeg.VerifyImageAsync(path, type.Format, ct).ConfigureAwait(false);
             if (verify.ProbeVideos && type.Kind == MediaKind.Video)
                 return await verify.Ffmpeg.ProbeAsync(path, ct).ConfigureAwait(false);
             return report;
@@ -106,6 +107,21 @@ public static class HealthChecker
         string required = type.Kind == MediaKind.Video || type.Format == "CR3" ? "moov" : "meta";
         if (boxes.All(b => b.Type != required))
             return HealthReport.Broken($"missing '{required}' atom");
-        return HealthReport.Ok;
+        return CheckTrailingData(fs, boxes[^1].End);
+    }
+
+    private static HealthReport CheckTrailingData(FileStream fs, long contentEnd)
+    {
+        long trailing = fs.Length - contentEnd;
+        if (trailing < MaxHarmlessTrailingBytes)
+            return HealthReport.Ok;
+        var sample = new byte[(int)Math.Min(trailing, TrailingSampleBytes)];
+        fs.Position = contentEnd;
+        fs.ReadExactly(sample);
+        if (!sample.AsSpan().ContainsAnyExcept((byte)0))
+            return HealthReport.Ok;
+        if (contentEnd < MaxHarmlessTrailingBytes)
+            return HealthReport.Broken($"only {contentEnd:N0} bytes of media structure, the rest is unrelated data");
+        return HealthReport.Concatenated($"only the first {contentEnd:N0} bytes are media; {trailing:N0} bytes of unrelated data follow", contentEnd);
     }
 }

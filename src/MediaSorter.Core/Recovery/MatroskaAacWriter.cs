@@ -3,11 +3,6 @@ using System.Text;
 
 namespace MediaSorter.Core.Recovery;
 
-/// <summary>
-/// Wraps raw AAC chunks (frame boundaries unknown) as one Matroska block per chunk. libavcodec's
-/// AAC decoder consumes one raw_data_block per call and is re-fed the remainder, so every frame
-/// inside a chunk is decoded in order without needing the lost sample-size table.
-/// </summary>
 internal static class MatroskaAacWriter
 {
     public static readonly int[] SampleRates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000];

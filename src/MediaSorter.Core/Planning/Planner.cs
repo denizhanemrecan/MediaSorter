@@ -9,6 +9,8 @@ public sealed class Planner
 {
     public const string StateFolder = ".mediasorter";
     public const string RecoveredFolder = "Recovered";
+    public const string DuplicatesFolder = "Duplicates";
+    public const string SetAsideFolder = "Set aside";
 
     private readonly Dictionary<string, byte[]> _hashCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -18,8 +20,8 @@ public sealed class Planner
             throw new ArgumentException(error, nameof(options));
 
         var target = Path.GetFullPath(options.TargetRoot);
-        var managedRoots = new[] { options.GalleryFolder, options.BrokenFolder, options.OtherFolder, StateFolder, RecoveredFolder }
-            .Select(f => EnsureTrailingSeparator(Path.Combine(target, f)))
+        var managedRoots = ArchiveRoots(options, target)
+            .Concat(new[] { StateFolder, RecoveredFolder, DuplicatesFolder }.Select(f => EnsureTrailingSeparator(Path.Combine(target, f))))
             .ToArray();
 
         progress?.Report(new ProgressInfo("Scanning", 0, 0));
@@ -27,23 +29,37 @@ public sealed class Planner
 
         var ffmpeg = options.DeepVerifyVideos || options.VerifyPhotosByDecoding ? FfmpegTools.Locate(options.FfmpegDirectory) : null;
         var verify = new VerifyOptions(ffmpeg, options.VerifyPhotosByDecoding, options.DeepVerifyVideos);
+        var blurDecoder = options.VerifyPhotosByDecoding ? ffmpeg : null;
         var infos = new ConcurrentBag<MediaInfo>();
         int done = 0;
         await Parallel.ForEachAsync(files, new ParallelOptions { MaxDegreeOfParallelism = options.MaxParallelism, CancellationToken = ct }, async (path, token) =>
         {
-            infos.Add(await AnalyzeAsync(path, verify, token).ConfigureAwait(false));
+            var info = await AnalyzeAsync(path, verify, token).ConfigureAwait(false);
+            infos.Add(options.DetectClutter ? await WithClutterAsync(info, blurDecoder, token).ConfigureAwait(false) : info);
             int n = Interlocked.Increment(ref done);
             if (n % 25 == 0 || n == files.Count)
                 progress?.Report(new ProgressInfo("Analyzing", n, files.Count, path));
         }).ConfigureAwait(false);
 
         progress?.Report(new ProgressInfo("Planning", 0, infos.Count));
-        var existingBySize = IndexExisting(managedRoots.Take(3), ct);
+        var plan = Plan(infos, options, ct);
+        progress?.Report(new ProgressInfo("Planned", plan.Items.Count, plan.Items.Count));
+        return plan;
+    }
+
+    public SortPlan Replan(SortPlan plan, SortOptions options, CancellationToken ct) =>
+        Plan(plan.Items.Select(i => i.Media).ToList(), options, ct);
+
+    private SortPlan Plan(IReadOnlyCollection<MediaInfo> infos, SortOptions options, CancellationToken ct)
+    {
+        var target = Path.GetFullPath(options.TargetRoot);
+        var existingBySize = IndexExisting(ArchiveRoots(options, target), ct);
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var items = new List<PlanItem>(infos.Count);
 
         var ordered = infos
             .OrderBy(i => i.Health.IsBroken)
+            .ThenBy(i => i.Clutter != ClutterKind.None)
             .ThenBy(i => i.Date.Source)
             .ThenBy(i => i.Path, StringComparer.OrdinalIgnoreCase);
 
@@ -53,8 +69,25 @@ public sealed class Planner
             items.Add(PlanOne(info, options, target, existingBySize, reserved));
         }
 
-        progress?.Report(new ProgressInfo("Planned", items.Count, items.Count));
         return new SortPlan { Options = options, Items = items.OrderBy(i => i.Media.Path, StringComparer.OrdinalIgnoreCase).ToList() };
+    }
+
+    private static IEnumerable<string> ArchiveRoots(SortOptions options, string target) =>
+        new[] { options.GalleryFolder, options.BrokenFolder, options.OtherFolder, options.JunkFolder, SetAsideFolder }
+            .Select(f => EnsureTrailingSeparator(Path.Combine(target, f)));
+
+    private static async Task<MediaInfo> WithClutterAsync(MediaInfo info, FfmpegTools? blurDecoder, CancellationToken ct)
+    {
+        if (info.Error is not null || info.Health.IsBroken)
+            return info;
+        try
+        {
+            return info with { Clutter = await ClutterDetector.DetectAsync(info.Path, info.Type, blurDecoder, ct).ConfigureAwait(false) };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return info;
+        }
     }
 
     public static async Task<MediaInfo> AnalyzeAsync(string path, VerifyOptions verify, CancellationToken ct)
@@ -68,7 +101,10 @@ public sealed class Planner
             var health = type.Kind == MediaKind.Unknown
                 ? HealthReport.Ok
                 : await HealthChecker.CheckAsync(path, type, verify, ct).ConfigureAwait(false);
-            return new MediaInfo(path, size, type, date, health);
+            var profile = type.Kind == MediaKind.Unknown || health.Defect == Defect.Corrupt
+                ? await ContentProfiler.ProfileAsync(path, type, ct).ConfigureAwait(false)
+                : ContentProfile.Unprofiled;
+            return new MediaInfo(path, size, type, date, health, null, Classify(path, type, health, profile), profile.EmbeddedJpegs);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -76,14 +112,36 @@ public sealed class Planner
         }
     }
 
+    private static Defect Classify(string path, FileType type, HealthReport health, ContentProfile profile)
+    {
+        if (profile.Defect != Defect.None)
+            return profile.Defect;
+        if (health.IsBroken)
+            return health.Defect;
+        return FileTypeDetector.ExtensionMatches(path, type) ? Defect.None : Defect.WrongExtension;
+    }
+
     private PlanItem PlanOne(MediaInfo info, SortOptions o, string target, Dictionary<long, List<string>> existingBySize, HashSet<string> reserved)
     {
         if (info.Error is not null)
             return new PlanItem(info, PlanAction.SkipError, PlanCategory.None, null, info.Error);
 
+        if (info.Defect is Defect.Filled or Defect.Noise)
+        {
+            var junkFolder = Path.Combine(target, o.JunkFolder, info.Defect == Defect.Filled ? "Zero-filled" : "Noise");
+            return o.Move
+                ? new PlanItem(info, PlanAction.Move, PlanCategory.Junk, Reserve(Path.Combine(junkFolder, Path.GetFileName(info.Path)), reserved), info.Defect.Describe())
+                : new PlanItem(info, PlanAction.SkipJunk, PlanCategory.Junk, null, info.Defect.Describe());
+        }
+
         PlanCategory category;
         string folder;
-        if (info.Type.Kind == MediaKind.Unknown)
+        if (info.Defect == Defect.HiddenJpeg)
+        {
+            category = PlanCategory.Broken;
+            folder = Path.Combine(target, o.BrokenFolder, "Hidden JPEGs");
+        }
+        else if (info.Type.Kind == MediaKind.Unknown)
         {
             if (!o.IncludeUnknown)
                 return new PlanItem(info, PlanAction.SkipUnknown, PlanCategory.None, null, "not a recognized photo/video");
@@ -93,12 +151,17 @@ public sealed class Planner
         else if (info.Health.IsBroken)
         {
             category = PlanCategory.Broken;
-            folder = Path.Combine(target, o.BrokenFolder, info.Type.Kind == MediaKind.Video ? "Videos" : "Photos");
+            folder = Path.Combine(target, o.BrokenFolder, info.Defect switch
+            {
+                Defect.Concatenated => "Mixed",
+                _ => info.Type.Kind == MediaKind.Video ? "Videos" : "Photos"
+            });
         }
         else
         {
-            category = PlanCategory.Gallery;
-            folder = Path.Combine(target, o.GalleryFolder,
+            bool setAside = o.SetAside.Contains(info.Clutter) && !o.KeepInGallery.Contains(info.Path);
+            category = setAside ? PlanCategory.SetAside : PlanCategory.Gallery;
+            folder = Path.Combine(target, setAside ? Path.Combine(SetAsideFolder, info.Clutter.FolderName()) : o.GalleryFolder,
                 LayoutTemplate.Expand(o.Template, info.Date.Value, info.Type.Kind, info.Date.Source, info.Type.Format));
         }
 
@@ -115,6 +178,10 @@ public sealed class Planner
         }
         if (info.Health.IsBroken)
             notes.Add(info.Health.Reason);
+        if (category == PlanCategory.SetAside)
+            notes.Add(info.Clutter.Describe());
+        if (info.EmbeddedJpegs > 0)
+            notes.Add($"{info.EmbeddedJpegs} embedded JPEG(s)");
 
         var destination = Reserve(Path.Combine(folder, fileName), reserved);
         if (!existingBySize.TryGetValue(info.Size, out var bucket))
@@ -166,7 +233,7 @@ public sealed class Planner
         return candidate;
     }
 
-    private static List<string> EnumerateSources(IEnumerable<string> sources, string[] excludedRoots, CancellationToken ct)
+    internal static List<string> EnumerateSources(IEnumerable<string> sources, string[] excludedRoots, CancellationToken ct)
     {
         var options = new EnumerationOptions
         {

@@ -40,7 +40,6 @@ public static class ProcessRunner
                 }
                 catch (IOException)
                 {
-                    // ffmpeg may close stdin early once it has seen enough data.
                 }
                 finally
                 {

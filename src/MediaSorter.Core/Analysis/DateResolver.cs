@@ -41,9 +41,13 @@ public static partial class DateResolver
             return new(meta, DateSource.Metadata, detail);
         if (TryFromFileName(Path.GetFileNameWithoutExtension(path), out var named))
             return new(named, DateSource.FileName, "file name");
-        var mtime = File.GetLastWriteTime(path);
-        return new(mtime, DateSource.FileSystem, "last modified");
+        return FromFileSystem(File.GetCreationTime(path), File.GetLastWriteTime(path));
     }
+
+    public static ResolvedDate FromFileSystem(DateTime created, DateTime modified) =>
+        IsPlausible(created) && (created <= modified || !IsPlausible(modified))
+            ? new(created, DateSource.FileSystem, "created")
+            : new(modified, DateSource.FileSystem, "last modified");
 
     public static bool TryFromMetadata(string path, out DateTime value, out string detail)
     {

@@ -23,6 +23,11 @@ public static class FileTypeDetector
 
     private static readonly string[] RawTiffExtensions = [".nef", ".nrw", ".arw", ".srf", ".sr2", ".dng", ".orf", ".rw2", ".pef", ".srw", ".erf", ".kdc", ".3fr"];
 
+    private static readonly HashSet<string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".gif", ".webp", ".bmp", ".avif", ".cr2", ".cr3", ".raf", ".avi", ".mkv", ".webm", ".flv", ".ts"
+    };
+
     private static readonly Dictionary<string, string[]> EquivalentExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         [".jpg"] = [".jpg", ".jpeg", ".jpe", ".jfif"],
@@ -103,6 +108,14 @@ public static class FileTypeDetector
             return new(MediaKind.Video, "M2TS", ".m2ts");
 
         return FileType.Unknown;
+    }
+
+    public static bool HasMediaExtension(string path)
+    {
+        var ext = Path.GetExtension(path);
+        return EquivalentExtensions.Values.Any(group => group.Contains(ext, StringComparer.OrdinalIgnoreCase))
+               || MediaExtensions.Contains(ext)
+               || RawTiffExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase);
     }
 
     public static bool ExtensionMatches(string path, FileType type)

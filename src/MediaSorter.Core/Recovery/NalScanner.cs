@@ -21,11 +21,6 @@ public enum VideoCodecGuess
     Hevc
 }
 
-/// <summary>
-/// Walks length-prefixed (AVCC style) NAL units inside a raw mdat payload, resynchronising
-/// across interleaved non-video chunks. Without a sample table this is the only way to
-/// separate video access units from audio.
-/// </summary>
 public static class NalScanner
 {
     private const int MaxNalSize = 16 * 1024 * 1024;

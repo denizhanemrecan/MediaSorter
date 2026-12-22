@@ -1,9 +1,12 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using MediaSorter.Core.Analysis;
 
 namespace MediaSorter.Core.Tools;
 
-public sealed class FfmpegTools
+public sealed record GrayImage(byte[] Pixels, int Width, int Height, bool HasErrors);
+
+public sealed partial class FfmpegTools
 {
     public string Ffmpeg { get; }
     public string Ffprobe { get; }
@@ -36,23 +39,94 @@ public sealed class FfmpegTools
             return HealthReport.Broken(FirstLine(r.StdErr, "ffprobe failed"));
         if (!double.TryParse(r.StdOut.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var duration) || duration <= 0)
             return HealthReport.Broken("no playable duration");
-        return HealthReport.Ok;
+
+        var decode = await RunFfmpegAsync(["-v", "error", "-skip_frame", "nokey", "-i", path, "-map", "0:v:0?", "-f", "null", "-"], ct).ConfigureAwait(false);
+        var errors = decode.StdErr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(l => !l.Contains("non monotonically increasing dts", StringComparison.Ordinal))
+            .ToArray();
+        return errors.Length == 0 ? HealthReport.Ok : HealthReport.Broken($"corrupt video data: {errors[0]}");
     }
 
-    /// <summary>Fully decodes a still image and returns the decoder's complaints (empty = clean).</summary>
-    public async Task<IReadOnlyList<string>> DecodeImageErrorsAsync(string path, CancellationToken ct, bool ignoreTruncation = false)
+    public async Task<IReadOnlyList<string>> DecodeImageErrorsAsync(string path, CancellationToken ct, bool ignoreTruncation = false, string? format = null)
     {
-        var r = await RunFfmpegAsync(["-v", "error", "-noautorotate", "-f", "image2", "-i", path, "-frames:v", "1", "-f", "null", "-"], ct).ConfigureAwait(false);
+        List<string> args = ["-v", "error", "-noautorotate", "-f", "image2"];
+        if (format is not null && DecoderByFormat.TryGetValue(format, out var decoder))
+            args.AddRange(["-c:v", decoder]);
+        args.AddRange(["-i", path, "-frames:v", "1", "-f", "null", "-"]);
+        var r = await RunFfmpegAsync([.. args], ct).ConfigureAwait(false);
         return r.StdErr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(l => !l.Contains("APP fields", StringComparison.Ordinal))
+            .Where(l => !IsHarmlessImageError(l))
             .Where(l => !ignoreTruncation || !l.Contains("overread", StringComparison.Ordinal))
             .ToList();
     }
 
-    public async Task<HealthReport> VerifyImageAsync(string path, CancellationToken ct)
+    public async Task<GrayImage?> DecodeGrayAsync(string path, string format, int side, CancellationToken ct)
     {
-        var errors = await DecodeImageErrorsAsync(path, ct).ConfigureAwait(false);
+        var scale = $"showinfo,scale={side}:{side}:flags=area,format=gray";
+        foreach (var input in ImageInputs(path, format, scale))
+        {
+            var r = await ProcessRunner.RunAsync(Ffmpeg, ["-hide_banner", "-nostdin", "-v", "level+info", .. input, "-frames:v", "1", "-f", "rawvideo", "-"],
+                null, ct, binaryStdout: true).ConfigureAwait(false);
+            var size = ShowInfoSizePattern().Match(r.StdErr);
+            if (r.StdOutBytes?.Length == side * side && size.Success)
+                return new GrayImage(r.StdOutBytes, int.Parse(size.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(size.Groups[2].Value, CultureInfo.InvariantCulture), HasImageErrors(r.StdErr));
+        }
+        return null;
+    }
+
+    public async Task<string?> HashPixelsAsync(string path, string format, CancellationToken ct)
+    {
+        foreach (var input in ImageInputs(path, format, "format=rgba64le"))
+        {
+            var r = await RunFfmpegAsync(["-v", "level+info", .. input, "-sws_flags", "accurate_rnd+full_chroma_int+bitexact", "-frames:v", "1", "-f", "hash", "-hash", "sha256", "-"], ct).ConfigureAwait(false);
+            if (r.ExitCode != 0 || !r.StdOut.StartsWith("SHA256=", StringComparison.Ordinal))
+                continue;
+            if (HasImageErrors(r.StdErr))
+                return null;
+            var colorProfiles = ColorProfilePattern().Matches(r.StdErr).Select(m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal);
+            return $"{r.StdOut.Trim()} icc={string.Join(',', colorProfiles)}";
+        }
+        return null;
+    }
+
+    private static IEnumerable<string[]> ImageInputs(string path, string format, string filter)
+    {
+        if (DecoderByFormat.TryGetValue(format, out var decoder))
+        {
+            yield return ["-f", "image2", "-pattern_type", "none", "-c:v", decoder, "-i", path, "-vf", filter];
+        }
+        else if (format is "HEIC" or "AVIF")
+        {
+            yield return ["-i", path, "-filter_complex", $"[0:g:0]{filter}"];
+            yield return ["-i", path, "-vf", filter];
+        }
+    }
+
+    private static bool HasImageErrors(string log) =>
+        log.Split('\n').Any(l => (l.Contains("[error]", StringComparison.Ordinal) || l.Contains("[fatal]", StringComparison.Ordinal)) && !IsHarmlessImageError(l));
+
+    [GeneratedRegex(@"ICC Profile: \((\d+) bytes\)", RegexOptions.IgnoreCase)]
+    private static partial Regex ColorProfilePattern();
+
+    [GeneratedRegex(@"showinfo.*\bs:(\d+)x(\d+)")]
+    private static partial Regex ShowInfoSizePattern();
+
+    private static bool IsHarmlessImageError(string line) =>
+        line.Contains("APP fields", StringComparison.Ordinal)
+        || line.Contains("chunk too big", StringComparison.Ordinal);
+
+    private static readonly Dictionary<string, string> DecoderByFormat = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["JPEG"] = "mjpeg", ["PNG"] = "png", ["GIF"] = "gif", ["WEBP"] = "webp", ["BMP"] = "bmp", ["TIFF"] = "tiff"
+    };
+
+    public async Task<HealthReport> VerifyImageAsync(string path, string format, CancellationToken ct)
+    {
+        var errors = await DecodeImageErrorsAsync(path, ct, format: format).ConfigureAwait(false);
         if (errors.Count == 0)
+            return HealthReport.Ok;
+        if (errors.Any(e => e.Contains("Picture size", StringComparison.Ordinal) && e.Contains("is invalid", StringComparison.Ordinal))
+            && !errors.Any(e => e.Contains("overread", StringComparison.Ordinal)))
             return HealthReport.Ok;
         bool truncated = errors.Any(e => e.Contains("overread", StringComparison.Ordinal) || e.Contains("EOF", StringComparison.Ordinal));
         return HealthReport.Broken(truncated ? "image data ends early (truncated)" : "corrupt image data (decoder errors)");

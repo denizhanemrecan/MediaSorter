@@ -1,5 +1,7 @@
 using System.Globalization;
 using MediaSorter.Core.Analysis;
+using MediaSorter.Core.Duplicates;
+using MediaSorter.Core.Inbox;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Recovery;
 using MediaSorter.Core.Tools;
@@ -18,6 +20,8 @@ try
         "inspect" => await Inspect(args.Skip(1).ToArray(), cts.Token),
         "plan" => await Sort(args.Skip(1).ToArray(), execute: false, cts.Token),
         "run" => await Sort(args.Skip(1).ToArray(), execute: true, cts.Token),
+        "duplicates" => await Duplicates(args.Skip(1).ToArray(), cts.Token),
+        "inbox" => await Inbox(args.Skip(1).ToArray(), cts.Token),
         "undo" => await Undo(args.Skip(1).ToArray(), cts.Token),
         "recover" => await Recover(args.Skip(1).ToArray(), cts.Token),
         _ => Usage()
@@ -40,7 +44,15 @@ static int Usage()
         mediasorter inspect <file>...
         mediasorter plan    --source <dir> [--source <dir>...] --target <dir> [options]
         mediasorter run     --source <dir> [--source <dir>...] --target <dir> [options]
-        mediasorter undo    --target <dir> [--journal <file>]
+        mediasorter duplicates <dir>... [--no-similar] [--move] [--target <dir>]
+                            lists identical files, photos with 100% equal pixels but different
+                            file info, and photos that look the same (a guess)
+                            --move sets identical copies aside in <target>/Duplicates (default target: first dir);
+                            the other two are only listed. "undo --target <dir>" puts the files back
+        mediasorter inbox   --inbox <dir> --target <dir>
+                            one pass: moves finished photos and videos from the inbox into <target>/Gallery
+        mediasorter undo    --target <dir> [--journal <file>] [--inbox-run]
+                            --inbox-run undoes the last inbox pass instead of the last run
         mediasorter recover <file|dir>... [--out-dir <dir>] [--fps <rate>] [--size <WxH>] [--rotate 90|180|270]
                             videos: rebuild moov-less H.264 MP4/MOV
                             photos: extract embedded preview + intact top region of damaged JPEGs
@@ -52,8 +64,10 @@ static int Usage()
           --keep-extensions  don't fix extensions that don't match the real format
           --keep-duplicates  don't skip byte-identical files
           --include-unknown  copy unrecognized files into Other/
-          --deep-verify      probe every video with ffprobe
+          --no-video-verify  skip keyframe decode of videos (faster, misses corrupt video data)
           --no-photo-verify  skip full decode of photos (faster, misses corrupt image data)
+          --set-aside <k>    keep these out of Gallery, in "Set aside": all, or a list of
+                             screenshot,whatsapp,blurry (blurry is a guess)
           --ffmpeg <dir>     directory containing ffmpeg/ffprobe
         """);
     return 1;
@@ -69,6 +83,8 @@ static async Task<int> Inspect(string[] files, CancellationToken ct)
         Console.WriteLine($"  type    : {info.Type.Kind} / {info.Type.Format} (expected extension {info.Type.Extension}{(FileTypeDetector.ExtensionMatches(file, info.Type) ? "" : ", MISMATCH")})");
         Console.WriteLine($"  date    : {info.Date.Value:yyyy-MM-dd HH:mm:ss} from {info.Date.Source} ({info.Date.Detail})");
         Console.WriteLine($"  health  : {(info.Health.IsBroken ? "BROKEN - " + info.Health.Reason : "ok")}");
+        if (info.Defect != Defect.None)
+            Console.WriteLine($"  defect  : {info.Defect.Describe()}{(info.EmbeddedJpegs > 0 ? $", {info.EmbeddedJpegs} embedded JPEG(s)" : "")}");
     }
     return 0;
 }
@@ -85,8 +101,10 @@ static async Task<int> Sort(string[] args, bool execute, CancellationToken ct)
         FixExtensions = !a.Has("--keep-extensions"),
         SkipDuplicates = !a.Has("--keep-duplicates"),
         IncludeUnknown = a.Has("--include-unknown"),
-        DeepVerifyVideos = a.Has("--deep-verify"),
+        DeepVerifyVideos = !a.Has("--no-video-verify"),
         VerifyPhotosByDecoding = !a.Has("--no-photo-verify"),
+        DetectClutter = a.Has("--set-aside"),
+        SetAside = ParseClutter(a.Value("--set-aside")),
         FfmpegDirectory = a.Value("--ffmpeg")
     };
     if (options.Sources.Count == 0)
@@ -102,8 +120,10 @@ static async Task<int> Sort(string[] args, bool execute, CancellationToken ct)
         Console.WriteLine($"{item.Action,-14} {item.Media.Date.Value:yyyy-MM-dd} {item.Media.Date.Source,-10} {Path.GetFileName(item.SourcePath)} -> {dest} {(item.Note.Length > 0 ? "[" + item.Note + "]" : "")}");
     }
     Console.WriteLine();
-    Console.WriteLine($"gallery {plan.Count(PlanCategory.Gallery)}, broken {plan.Count(PlanCategory.Broken)}, other {plan.Count(PlanCategory.Other)}, " +
+    Console.WriteLine($"gallery {plan.Count(PlanCategory.Gallery)}, set aside {plan.Count(PlanCategory.SetAside)}, broken {plan.Count(PlanCategory.Broken)}, other {plan.Count(PlanCategory.Other)}, " +
                       $"duplicates {plan.Count(PlanAction.SkipDuplicate)}, unknown {plan.Count(PlanAction.SkipUnknown)}, errors {plan.Count(PlanAction.SkipError)}, " +
+                      $"wrong extension {plan.Count(Defect.WrongExtension)}, mixed {plan.Count(Defect.Concatenated)}, zero-filled {plan.Count(Defect.Filled)}, " +
+                      $"noise {plan.Count(Defect.Noise)}, hidden JPEGs {plan.Count(Defect.HiddenJpeg)}, " +
                       $"{plan.ActionableBytes / 1024.0 / 1024.0:N1} MB to {(options.Move ? "move" : "copy")}");
 
     if (!execute)
@@ -117,10 +137,86 @@ static async Task<int> Sort(string[] args, bool execute, CancellationToken ct)
     return result.Failed == 0 ? 0 : 3;
 }
 
+static IReadOnlySet<ClutterKind> ParseClutter(string? value)
+{
+    if (value is null)
+        return new HashSet<ClutterKind>();
+    if (value.Equals("all", StringComparison.OrdinalIgnoreCase))
+        return ClutterText.Kinds.ToHashSet();
+    return value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+        .Select(name => ClutterText.Kinds.FirstOrDefault(k => k.ToString().Equals(name, StringComparison.OrdinalIgnoreCase)) is var kind and not ClutterKind.None
+            ? kind
+            : throw new ArgumentException($"Unknown --set-aside group {name}."))
+        .ToHashSet();
+}
+
+static async Task<int> Duplicates(string[] args, CancellationToken ct)
+{
+    var a = new Args(args);
+    if (a.Positional.Count == 0)
+        throw new ArgumentException("duplicates needs at least one directory.");
+    if (a.Positional.FirstOrDefault(p => !Directory.Exists(p)) is { } missing)
+        throw new ArgumentException($"{missing} is not a directory.");
+    var options = new DuplicateOptions
+    {
+        Sources = a.Positional,
+        TargetRoot = a.Value("--target") ?? a.Positional[0],
+        FindSimilar = !a.Has("--no-similar"),
+        FfmpegDirectory = a.Value("--ffmpeg")
+    };
+    var progress = new ConsoleProgress();
+    var report = await DuplicateFinder.FindAsync(options, progress, ct);
+    progress.Finish();
+
+    foreach (var group in report.Exact.Concat(report.SamePixels).Concat(report.Similar))
+    {
+        Console.WriteLine(group.Kind switch
+        {
+            DuplicateKind.Exact => "IDENTICAL",
+            DuplicateKind.SamePixels => "SAME PICTURE (pixels 100% equal, file info differs)",
+            _ => "SIMILAR (check by eye)"
+        });
+        Console.WriteLine($"  keep   {Describe(group.Keep)}");
+        foreach (var extra in group.Extras)
+            Console.WriteLine($"  extra  {Describe(extra)}{(group.Kind == DuplicateKind.Similar ? $" {extra.Similarity:P1}" : "")}");
+    }
+    Console.WriteLine();
+    Console.WriteLine($"{report.FilesScanned} files. identical: {report.Exact.Sum(g => g.Extras.Count)} extra in {report.Exact.Count} groups, {report.Exact.Sum(g => g.ExtraBytes) / 1024.0 / 1024.0:N1} MB. " +
+                      (report.SimilarSkippedReason is { } reason
+                          ? $"similar: not checked ({reason})"
+                          : $"same picture: {report.SamePixels.Sum(g => g.Extras.Count)} in {report.SamePixels.Count} groups. similar: {report.Similar.Sum(g => g.Extras.Count)} in {report.Similar.Count} groups"));
+
+    if (!a.Has("--move") || report.Exact.Count == 0)
+        return 0;
+    var result = await DuplicateMover.MoveAsync(report.Exact.SelectMany(g => g.Moves).ToList(), options.TargetRoot, progress, ct);
+    progress.Finish();
+    foreach (var error in result.Errors)
+        Console.Error.WriteLine(error);
+    Console.WriteLine($"moved: {result.Succeeded} ok, {result.Failed} failed. journal: {result.JournalPath}");
+    return result.Failed == 0 ? 0 : 3;
+
+    static string Describe(DuplicateFile f) =>
+        $"{f.Path} ({(f.Width > 0 ? $"{f.Width}x{f.Height}, " : "")}{f.Size / 1024.0:N0} KB{(f.HasCaptureDate ? ", date" : "")}{(f.HasLocation ? ", location" : "")}{(f.IsDamaged ? ", damaged" : "")})";
+}
+
+static async Task<int> Inbox(string[] args, CancellationToken ct)
+{
+    var a = new Args(args);
+    var progress = new ConsoleProgress();
+    var result = await InboxSorter.RunAsync(new InboxJob(a.Required("--inbox"), a.Required("--target")), InboxSorter.InteractiveSettle, waitForSettle: true, maxParallelism: 2, progress, ct);
+    progress.Finish();
+    foreach (var error in result.Errors ?? [])
+        Console.Error.WriteLine(error);
+    if (result.Problem is not null)
+        throw new ArgumentException(result.Problem);
+    Console.WriteLine($"gallery {result.Sorted}, duplicates {result.Duplicates}, broken {result.Broken}, still arriving {result.Waiting}, damaged and waiting {result.Damaged}, left alone {result.LeftAlone}");
+    return result.Errors is { Count: > 0 } ? 3 : 0;
+}
+
 static async Task<int> Undo(string[] args, CancellationToken ct)
 {
     var a = new Args(args);
-    var journal = a.Value("--journal") ?? Executor.LatestJournal(a.Required("--target"))
+    var journal = a.Value("--journal") ?? Executor.LatestJournal(a.Required("--target"), inbox: a.Has("--inbox-run"))
                   ?? throw new ArgumentException("No journal found.");
     var progress = new ConsoleProgress();
     var result = await Executor.UndoAsync(journal, progress, ct);
@@ -204,7 +300,7 @@ sealed class Args
     private readonly List<(string Key, string? Value)> _named = [];
     public List<string> Positional { get; } = [];
 
-    private static readonly HashSet<string> Switches = ["--move", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--deep-verify", "--no-photo-verify"];
+    private static readonly HashSet<string> Switches = ["--move", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--deep-verify", "--no-photo-verify", "--no-similar", "--inbox-run"];
 
     public Args(string[] args)
     {

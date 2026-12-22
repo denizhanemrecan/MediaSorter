@@ -9,14 +9,11 @@ internal readonly record struct DecodeScore(bool Clean, int FirstErrorMb, int Er
     public long Rank => Clean ? long.MaxValue : FirstErrorMb;
 }
 
-/// <summary>Uses ffmpeg's H.264 decoder as a ground-truth check for guessed parameter sets.</summary>
 internal sealed partial class DecodeOracle(FfmpegTools ffmpeg)
 {
     public async Task<DecodeScore> ScoreAsync(byte[] annexB, int widthMbs, CancellationToken ct)
     {
         var r = await ffmpeg.RunFfmpegAsync(["-v", "warning", "-f", "h264", "-i", "pipe:0", "-f", "null", "-"], ct, annexB).ConfigureAwait(false);
-        // A slice that desyncs into an early end_of_slice is only reported as a concealed
-        // ("corrupt decoded frame") warning, so warnings count as failures too.
         var lines = r.StdErr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(l => l.Contains("h264 @", StringComparison.Ordinal) || l.Contains("corrupt", StringComparison.OrdinalIgnoreCase))
             .Where(l => !l.Contains("probesize", StringComparison.Ordinal))

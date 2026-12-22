@@ -10,7 +10,6 @@ public sealed record RecoveryOptions
     public (int Width, int Height)? Resolution { get; init; }
     public int MaxParallelism { get; init; } = Environment.ProcessorCount;
 
-    /// <summary>Clockwise display rotation for the output; the original rotation lived in the lost moov.</summary>
     public int RotateClockwise { get; init; }
 
     public static readonly IReadOnlyList<(int Width, int Height)> CommonResolutions =
@@ -31,11 +30,6 @@ public sealed record RecoveryResult(
     bool HasAudio,
     IReadOnlyList<string> Log);
 
-/// <summary>
-/// Rebuilds a playable MP4 from a QuickTime/MP4 whose moov atom was never written or got lost
-/// (interrupted recordings, carved files from data recovery). H.264 parameter sets that only
-/// lived in moov are reconstructed from slice headers and verified by trial decoding.
-/// </summary>
 public sealed class VideoRecovery(FfmpegTools ffmpeg)
 {
     private const int StageBExtraNals = 40;
@@ -205,8 +199,6 @@ public sealed class VideoRecovery(FfmpegTools ffmpeg)
             stageA.Add((job.Order, job.Header, job.Profile, job.Qp, score.Rank));
         }).ConfigureAwait(false);
 
-        // Slice data parses identically for header variants that only differ in later fields, so keep
-        // the best profile/QP per header candidate and let the multi-frame decode in stage B pick.
         var finalists = stageA
             .GroupBy(s => s.Header)
             .Select(g => g.OrderByDescending(s => s.Rank).ThenBy(s => s.Order).First())

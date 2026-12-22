@@ -1,10 +1,5 @@
 namespace MediaSorter.Core.Recovery;
 
-/// <summary>
-/// Infers the SPS/PPS fields that affect slice header syntax by parsing the first IDR and the
-/// slices that follow it under every plausible configuration and keeping the ones that stay
-/// self-consistent (frame_num continuity, legal syntax element ranges, CABAC alignment bits).
-/// </summary>
 internal static class SliceHeaderProbe
 {
     private const int HeaderBytes = 96;
@@ -48,7 +43,6 @@ internal static class SliceHeaderProbe
         }
     }
 
-    /// <returns>-1 if inconsistent, otherwise a confidence score (more verified constraints = higher).</returns>
     private static int Evaluate(HeaderConfig cfg, List<(byte Header, byte[] Rbsp)> slices, out uint resolvedPpsId)
     {
         resolvedPpsId = 0;
@@ -103,7 +97,6 @@ internal static class SliceHeaderProbe
                     return -1;
                 if (s.FirstMb == 0)
                 {
-                    // 7.4.3: every picture after a reference picture carries PrevRefFrameNum + 1.
                     if (s.FrameNum != ((prevRefFrameNum + 1) & frameNumMask))
                         return -1;
                     pictureFrameNum = s.FrameNum;
@@ -205,7 +198,6 @@ internal static class SliceHeaderProbe
                     return false;
                 alignedBits++;
             }
-            // 9.3.1.2: the arithmetic decoder's initial codIOffset must not be 510 or 511.
             if (r.U(9) >= 510)
                 return false;
         }

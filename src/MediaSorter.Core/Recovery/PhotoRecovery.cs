@@ -8,12 +8,6 @@ namespace MediaSorter.Core.Recovery;
 
 public sealed record PhotoRecoveryResult(bool Success, string Message, IReadOnlyList<string> Outputs);
 
-/// <summary>
-/// Salvages what is left of damaged JPEGs (typically carved by data-recovery tools, where only the
-/// first fragment of the file is really theirs):
-/// 1. the largest intact embedded preview (EXIF / APPn thumbnails sit at the start of the file),
-/// 2. the intact top region of the main image, cut where decoded rows turn into garbage or fill.
-/// </summary>
 public sealed class PhotoRecovery(FfmpegTools ffmpeg)
 {
     private const int MinUsefulRows = 64;
@@ -52,7 +46,6 @@ public sealed class PhotoRecovery(FfmpegTools ffmpeg)
                 int intactRows = await FindIntactRowsAsync(input, h, ct).ConfigureAwait(false);
                 if (intactRows >= h.Height - h.McuHeight)
                 {
-                    // Decoder complained but every row looks like real picture: keep a clean re-encode.
                     var path = UniquePath(outputDirectory, $"{stem}_decoded.jpg");
                     if (await EncodeAsync(input, transform, null, path, ct).ConfigureAwait(false))
                     {
@@ -107,7 +100,6 @@ public sealed class PhotoRecovery(FfmpegTools ffmpeg)
         return best;
     }
 
-    /// <summary>Complete JPEG streams nested inside the APPn segments of the outer file.</summary>
     private static IEnumerable<(int Start, int Length)> EmbeddedJpegs(byte[] d)
     {
         int p = 2;
@@ -134,11 +126,6 @@ public sealed class PhotoRecovery(FfmpegTools ffmpeg)
         }
     }
 
-    /// <summary>
-    /// Decodes the image leniently (luma only) and returns how many rows from the top are real
-    /// picture: stops at the first MCU-row boundary with a discontinuity far above the local
-    /// texture level, or at the start of the flat fill the decoder emits once data runs out.
-    /// </summary>
     private async Task<int> FindIntactRowsAsync(string input, JpegHeader h, CancellationToken ct)
     {
         var r = await ProcessRunner.RunAsync(ffmpeg.Ffmpeg,

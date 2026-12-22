@@ -8,7 +8,7 @@
             <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource DoneIcon}" Width="28" Height="28" HorizontalAlignment="Center" Foreground="{StaticResource Good}"/>
         </Border>
         <TextBlock Text="{Binding DoneHeadline}" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,18,0,6"/>
-        <TextBlock Text="Healthy files are in Gallery, sorted by date. Damaged ones are kept apart in Broken." Foreground="{StaticResource Muted}"
+        <TextBlock Text="{Binding DoneDetail}" Foreground="{StaticResource Muted}"
                    FontSize="14" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,24,0,0">
             <Button Classes="primary big" Command="{Binding OpenTargetCommand}">

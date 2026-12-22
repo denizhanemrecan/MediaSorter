@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaSorter.Core.Analysis;
+using MediaSorter.Core.Import;
 using MediaSorter.Core.Inbox;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Recovery;
@@ -38,8 +39,9 @@ public sealed partial class MainViewModel : ObservableObject
     private CancellationTokenSource? _cts;
     private SortPlan? _plan;
 
-    public MainViewModel(IFolderAccess folders, IInboxSchedule schedule)
+    public MainViewModel(IFolderAccess folders, IInboxSchedule schedule, Func<IReadOnlyList<ImportDevice>> findDevices)
     {
+        _findDevices = findDevices;
         _folders = folders;
         Inbox = new InboxViewModel(schedule, folders);
         RowsView = new DataGridCollectionView(Rows) { Filter = o => o is PlanRow row && IsVisible(row) };
@@ -175,7 +177,7 @@ public sealed partial class MainViewModel : ObservableObject
         var options = BuildOptions();
         var progress = ProgressReporter();
         var planner = new Planner();
-        var plan = await Task.Run(() => planner.BuildAsync(options, progress, ct), ct);
+        var plan = await BuildPlanAsync(planner, options, progress, ct);
 
         Rows.Clear();
         foreach (var item in plan.Items)
@@ -190,21 +192,21 @@ public sealed partial class MainViewModel : ObservableObject
                   $"{plan.Count(Defect.HiddenJpeg)} hidden JPEGs  ·  {plan.Count(Defect.Filled) + plan.Count(Defect.Noise)} junk  ·  " +
                   $"{plan.ActionableBytes / 1024.0 / 1024.0:N0} MB";
         Log($"Plan: {Summary}");
-        Status = "Review the plan, then press " + (Move ? "Move" : "Copy") + ".";
+        Status = "Review the plan, then press " + Verb + ".";
     });
 
     private bool CanExecute() => !IsBusy && PlanReady;
 
     [RelayCommand(CanExecute = nameof(CanExecute))]
-    private Task Execute() => RunBusy(Move ? "Moving" : "Copying", async ct =>
+    private Task Execute() => RunBusy(MovesFiles ? "Moving" : "Copying", async ct =>
     {
         var progress = ProgressReporter();
-        var result = await Task.Run(() => Executor.ExecuteAsync(_plan!, progress, ct), ct);
+        var result = await RunPlanAsync(_plan!, progress, ct);
         foreach (var error in result.Errors)
             Log(error);
         Log($"Done: {result.Succeeded} ok, {result.Failed} failed. Undo journal: {result.JournalPath}");
         CompletedCount = result.Succeeded;
-        Status = $"Done: {result.Succeeded} files {(Move ? "moved" : "copied")}.";
+        Status = $"Done: {result.Succeeded} files {(MovesFiles ? "moved" : "copied")}.";
         PlanReady = false;
     });
 
@@ -290,7 +292,7 @@ public sealed partial class MainViewModel : ObservableObject
         Status = $"Recovery finished: {salvaged:N0} / {targets.Count:N0} salvaged. Output: {outDir}";
     });
 
-    private bool CanFixExtensions() => !IsBusy && _plan is not null && Rows.Any(r => r.Defect == Defect.WrongExtension);
+    private bool CanFixExtensions() => !IsBusy && !IsImporting && _plan is not null && Rows.Any(r => r.Defect == Defect.WrongExtension);
 
     [RelayCommand(CanExecute = nameof(CanFixExtensions))]
     private Task FixExtensionsInPlace() => RunBusy("Renaming", async ct =>
@@ -354,7 +356,9 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanCancel))]
     private void Cancel() => _cts?.Cancel();
 
-    private SortOptions BuildOptions() => new()
+    private SortOptions BuildOptions() => IsImporting ? Importer.CopyOnly(ChosenOptions()) : ChosenOptions();
+
+    private SortOptions ChosenOptions() => new()
     {
         Sources = Sources.ToList(),
         TargetRoot = TargetRoot,

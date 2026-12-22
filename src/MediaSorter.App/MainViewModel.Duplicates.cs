@@ -12,8 +12,8 @@ public sealed partial class MainViewModel
     public ObservableCollection<DuplicateGroupView> SimilarGroups { get; } = [];
     public ObservableCollection<DuplicateGroupView> SamePixelsGroups { get; } = [];
 
-    [ObservableProperty] private string _workingTitle = "Checking your files…";
-    [ObservableProperty] private string _workingHint = "Photos and videos are opened one by one to find damaged ones.";
+    [ObservableProperty] private string _workingTitle = CheckingTitle;
+    [ObservableProperty] private string _workingHint = CheckingHint;
     [ObservableProperty] private string _duplicatesHeadline = "";
     [ObservableProperty] private string _duplicatesDetail = "";
     [ObservableProperty] private string _similarNote = "";
@@ -66,7 +66,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task FindDuplicates()
     {
-        if (IsBusy || !HasSources)
+        if (IsBusy || !CanLookForDuplicates)
             return;
         if (string.IsNullOrWhiteSpace(TargetRoot))
             TargetRoot = DefaultTarget(Sources[0]);
@@ -92,8 +92,6 @@ public sealed partial class MainViewModel
             Log($"Duplicates: {report.Exact.Count} identical groups, {report.Similar.Count} similar groups, {report.FilesScanned} files scanned.");
         });
 
-        WorkingTitle = "Checking your files…";
-        WorkingHint = "Photos and videos are opened one by one to find damaged ones.";
         if (report is null)
         {
             Screen = previous;

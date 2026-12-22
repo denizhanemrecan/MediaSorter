@@ -20,6 +20,20 @@ public class CliTests
         Assert.Equal(before, temp.Snapshot("in"));
     }
 
+    [Fact]
+    public async Task Imports_a_card_from_the_command_line()
+    {
+        using var temp = new TempFolder();
+        temp.Write("card/DCIM/IMG_20230714_120000.png", SampleMedia.Png());
+
+        await RunAsync("import", "--from", temp.At("card"), "--target", temp.At("out"), "--dry-run");
+        Assert.False(Directory.Exists(temp.At("out", "Gallery")));
+
+        await RunAsync("import", "--from", temp.At("card"), "--target", temp.At("out"));
+        Assert.Contains("out/Gallery/Photos/2023/07 July/IMG_20230714_120000.png", temp.Snapshot("out").Keys);
+        Assert.Single(temp.Snapshot("card"));
+    }
+
     private static async Task RunAsync(params string[] args)
     {
         var cli = Path.Combine(AppContext.BaseDirectory, "mediasorter.dll");

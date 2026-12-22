@@ -72,6 +72,9 @@ public sealed class Planner
         return new SortPlan { Options = options, Items = items.OrderBy(i => i.Media.Path, StringComparer.OrdinalIgnoreCase).ToList() };
     }
 
+    internal static IEnumerable<string> ArchiveFolders(SortOptions options) =>
+        [options.GalleryFolder, options.BrokenFolder, options.OtherFolder, options.JunkFolder, SetAsideFolder, DuplicatesFolder, RecoveredFolder];
+
     private static IEnumerable<string> ArchiveRoots(SortOptions options, string target) =>
         new[] { options.GalleryFolder, options.BrokenFolder, options.OtherFolder, options.JunkFolder, SetAsideFolder }
             .Select(f => EnsureTrailingSeparator(Path.Combine(target, f)));

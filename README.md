@@ -36,6 +36,7 @@ Your originals are safe: sorting copies files by default, nothing is deleted, an
 | **Sort by date** | Uses the capture date in the file, then the file name, then the file's own dates. |
 | **Choose the layout** | Pick a ready-made layout or build one from tokens such as `{Year}`, `{Month}` and `{Kind}`. |
 | **Find duplicates** | Three lists: exact copies, the same picture with different file info, and similar photos. Extras are set aside, and you decide on the similar ones. |
+| **Import from a card** | Connect a memory card and copy only what your gallery does not have yet. Every copy is checked and the card is never changed. Photos you removed after an earlier import stay away. |
 | **Phone inbox** | Pick a folder your phone copies to. New files are moved from there into the gallery in the background. Off until you turn it on. |
 | **Set aside clutter** | Keeps screenshots, WhatsApp images and possibly blurry photos out of the gallery, in their own folders. |
 | **Spot damaged files** | Opens every photo to catch files that look fine but are corrupt inside. |
@@ -67,6 +68,7 @@ mediasorter plan       --source <dir> --target <dir>     preview, changes nothin
 mediasorter run        --source <dir> --target <dir>     sort, add --move to move instead of copy
 mediasorter undo       --target <dir>                    reverse the last run
 mediasorter duplicates <dir>                             list exact, same-picture and similar files
+mediasorter import     --from <dir> --target <dir>       copy only new files from a card or folder
 mediasorter inbox      --inbox <dir> --target <dir>      sort an inbox folder once
 mediasorter recover    <file or dir>                     rebuild videos, salvage photos
 mediasorter inspect    <file>                            show type, date and health
@@ -99,10 +101,10 @@ On a hand-labelled set of 206 images and 22 queries, the first result was correc
 
 | Project | Purpose |
 |---|---|
-| `MediaSorter.Core` | Detection, dates, planning, duplicates, inbox, search and recovery |
+| `MediaSorter.Core` | Detection, dates, planning, duplicates, import, inbox, search and recovery |
 | `MediaSorter.App` | Desktop app for all three systems, built with Avalonia |
 | `MediaSorter.Cli` | Command line tool |
-| `MediaSorter.Core.Tests` | Tests for sorting, dates, undo, duplicates and the inbox |
+| `MediaSorter.Core.Tests` | Tests for sorting, dates, undo, duplicates, import and the inbox |
 | `MediaSorter.App.Tests` | Tests that use the real interface without a screen |
 
 Build with `dotnet build -c Release` and test with `dotnet test`. `packaging/package.sh linux-x64 1.0.0` builds the Linux package; `osx-arm64` and `osx-x64` build the macOS ones on a Mac. Every push is built, tested and started on all three systems.

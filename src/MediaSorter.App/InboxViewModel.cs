@@ -199,6 +199,6 @@ public sealed partial class InboxViewModel : ObservableObject
         Message = $"Last look {report.At:d MMM HH:mm}\n" + string.Join("\n", parts);
     }
 
-    private static string WithoutGalleryFolder(string folder) =>
+    internal static string WithoutGalleryFolder(string folder) =>
         Path.GetFileName(folder).Equals(GalleryFolderName, StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(folder) is { } parent ? parent : folder;
 }

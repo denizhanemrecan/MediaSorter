@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.VisualTree;
+using MediaSorter.Core.Import;
 
 namespace MediaSorter.App.Tests;
 
@@ -107,10 +108,50 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
         Assert.Empty(HeadlessApp.BindingProblems);
     });
 
-    private static MainWindow Show()
+    [Fact]
+    public Task Connected_card_is_offered_and_only_new_files_are_imported() => app.RunAsync(async () =>
+    {
+        using var temp = new TempFolder();
+        temp.Write("card/DCIM/first.jpg", SampleMedia.Jpeg(new DateTime(2020, 9, 8, 10, 0, 0)));
+        temp.Write("card/DCIM/second.jpg", SampleMedia.Jpeg(new DateTime(2021, 5, 2, 10, 0, 0), seed: 2));
+        temp.Write("archive/Gallery/old.jpg", SampleMedia.Jpeg(new DateTime(2020, 9, 8, 10, 0, 0)));
+        var card = new ImportDevice(temp.At("card"), "CANON (E:)");
+        var window = Show(card);
+        var model = window.ViewModel;
+        model.Move = true;
+        await HeadlessApp.WaitUntilAsync(() => model.Devices.Count == 1, "the card");
+        await HeadlessApp.CaptureAsync(window, "import-start");
+
+        await model.ImportAsync(card, temp.At("archive"));
+        Assert.Equal(AppScreen.Review, model.Screen);
+        await HeadlessApp.CaptureAsync(window, "import-review");
+        Assert.Contains("1 file", model.ImportNote);
+        Assert.False(model.CanLookForDuplicates);
+
+        await model.SortCommand.ExecuteAsync(null);
+        await HeadlessApp.CaptureAsync(window, "import-done");
+        Assert.True(File.Exists(temp.At("archive", "Gallery", "Photos", "2021", "05 May", "second.jpg")));
+        Assert.Equal(2, CountPhotos(temp.At("card")));
+
+        File.Delete(temp.At("archive", "Gallery", "Photos", "2021", "05 May", "second.jpg"));
+        await model.ImportAsync(card, temp.At("archive"));
+        await HeadlessApp.CaptureAsync(window, "import-nothing-new");
+        Assert.True(model.HasRemovedEarlier);
+        Assert.False(model.SortCommand.CanExecute(null));
+        await model.IncludeRemovedCommand.ExecuteAsync(null);
+        Assert.True(model.SortCommand.CanExecute(null));
+
+        model.StartOverCommand.Execute(null);
+        Assert.False(model.IsImporting);
+        Assert.Equal(MainViewModel.LayoutOptions[0], model.SelectedLayout);
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
+    private static MainWindow Show(params ImportDevice[] devices)
     {
         HeadlessApp.BindingProblems.Clear();
-        var window = new MainWindow();
+        var window = new MainWindow(() => devices);
         window.Show();
         return window;
     }

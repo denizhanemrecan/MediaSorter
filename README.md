@@ -35,7 +35,7 @@ Your originals are safe: sorting copies files by default, and every run can be u
 |---|---|
 | **Sort by date** | Uses the capture date in the file, then the file name, then the file's own dates. |
 | **Choose the layout** | Pick a ready-made layout or build one from tokens such as `{Year}`, `{Month}` and `{Kind}`. |
-| **Find duplicates** | Three lists: exact copies, the same picture with different file info, and similar photos. Extras are set aside, or deleted for good if you confirm it, and you decide on the similar ones. For those it names the original when the camera data proves it strongly, and says so when it is not certain. |
+| **Find duplicates** | Three lists: exact copies, the same picture with different file info, and similar photos. Extras are set aside, or deleted for good if you confirm it, and you decide on the similar ones. Each copy says why its size differs: stronger compression, fewer pixels, a hidden video or just more file info. For those it names the original when the camera data proves it strongly, and says so when it is not certain. |
 | **Phone inbox** | Pick a folder your phone copies to. New files are moved from there into the gallery in the background. Off until you turn it on. |
 | **Set aside clutter** | Keeps screenshots, WhatsApp images and possibly blurry photos out of the gallery, in their own folders. |
 | **Spot damaged files** | Opens every photo to catch files that look fine but are corrupt inside. |

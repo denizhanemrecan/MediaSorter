@@ -42,8 +42,8 @@ public sealed partial class DuplicateGroupView : ObservableObject
     partial void OnKeepChanged(DuplicateTile? oldValue, DuplicateTile newValue)
     {
         newValue.IsSelected = false;
-        oldValue?.Refresh();
-        newValue.Refresh();
+        foreach (var tile in Tiles)
+            tile.Refresh();
         _selectionChanged();
     }
 
@@ -75,6 +75,9 @@ public sealed partial class DuplicateTile(DuplicateFile file, DuplicateGroupView
     public string Resolution => File.Width > 0 ? $"{File.Width}×{File.Height}" : "";
     public string Match => File.Similarity >= 1 ? "" : $"{File.Similarity:P0} alike";
     public string OriginText => File.Origin.Describe();
+    private SizeReason? SizeReason => IsKeep || Group.Kind == DuplicateKind.Exact ? null : SizeReason.Explain(File, Group.Keep.File, Group.Kind);
+    public string SizeText => SizeReason?.Summary ?? SizeReason.DescribeKept(File);
+    public string? SizeDetails => SizeReason?.Details;
     public bool IsDamaged => File.IsDamaged;
     public string FileInfoText => File.Width == 0 ? "" : (File.HasCaptureDate, File.HasLocation) switch
     {
@@ -104,6 +107,8 @@ public sealed partial class DuplicateTile(DuplicateFile file, DuplicateGroupView
     {
         OnPropertyChanged(nameof(IsKeep));
         OnPropertyChanged(nameof(CanSelect));
+        OnPropertyChanged(nameof(SizeText));
+        OnPropertyChanged(nameof(SizeDetails));
     }
 
     public static string FormatSize(long bytes) => bytes switch

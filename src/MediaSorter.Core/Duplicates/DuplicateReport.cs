@@ -22,6 +22,11 @@ public sealed record DuplicateFile(string Path, string Root, long Size, DateTime
     int Width = 0, int Height = 0, bool IsDamaged = false, double Similarity = 1,
     bool HasCaptureDate = false, bool HasLocation = false, PhotoOrigin Origin = PhotoOrigin.Unknown)
 {
+    public PhotoMakeup? Makeup { get; init; }
+    public IReadOnlyList<string> SavedFrom { get; init; } = [];
+
+    public bool WasSavedFrom(DuplicateFile other) => SavedFrom.Contains(other.Path);
+
     internal bool IsUnchanged()
     {
         var info = new FileInfo(Path);

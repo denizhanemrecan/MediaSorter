@@ -29,7 +29,7 @@ public static partial class DuplicateFinder
         var photos = await SelectAsync(distinct, (f, token) => ReadPhotoAsync(f, ffmpeg, token), "Reading photos", options.MaxParallelism, progress, ct).ConfigureAwait(false);
         var samePixels = await FindSamePixelsAsync(photos, ffmpeg, options.MaxParallelism, progress, ct).ConfigureAwait(false);
         var samePixelExtras = samePixels.SelectMany(g => g.Extras).Select(f => f.Path).ToHashSet(PathRules.Comparer);
-        var similar = FindSimilar(photos.Where(p => !samePixelExtras.Contains(p.File.Path)), progress, ct);
+        var similar = await JudgeAsync(FindSimilar(photos.Where(p => !samePixelExtras.Contains(p.File.Path)), progress, ct), ffmpeg, options.MaxParallelism, progress, ct).ConfigureAwait(false);
         return new DuplicateReport(exact, similar, files.Count) { SamePixels = samePixels };
     }
 
@@ -103,7 +103,7 @@ public static partial class DuplicateFinder
                 .ThenByDescending(f => f.Size)
                 .ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
                 .ToList())
-            .Select(g => new DuplicateGroup(DuplicateKind.SamePixels, g[0], g.Skip(1).ToList()))
+            .Select(g => new DuplicateGroup(DuplicateKind.SamePixels, WithMakeup(g[0]), g.Skip(1).Select(WithMakeup).ToList()))
             .OrderByDescending(g => g.ExtraBytes)
             .ToList();
     }
@@ -142,7 +142,7 @@ public static partial class DuplicateFinder
         }
     }
 
-    private static List<DuplicateGroup> FindSimilar(IEnumerable<Photo> distinct, IProgress<ProgressInfo>? progress, CancellationToken ct)
+    private static List<List<Photo>> FindSimilar(IEnumerable<Photo> distinct, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
         var photos = distinct
             .OrderBy(p => p.File.IsDamaged)
@@ -153,7 +153,7 @@ public static partial class DuplicateFinder
             .ThenBy(p => p.File.Path, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var groups = new List<DuplicateGroup>();
+        var groups = new List<List<Photo>>();
         var taken = new bool[photos.Count];
         var similarity = new double?[photos.Count];
         for (int i = 0; i < photos.Count; i++)
@@ -167,36 +167,74 @@ public static partial class DuplicateFinder
             Parallel.For(i + 1, photos.Count, j =>
                 similarity[j] = taken[j] || AreSeparateShots(keep, photos[j]) ? null : keep.Fingerprint.Match(photos[j].Fingerprint));
 
-            var extras = new List<Photo>();
+            var group = new List<Photo> { keep };
             for (int j = i + 1; j < photos.Count; j++)
             {
                 if (similarity[j] is not { } s)
                     continue;
                 taken[j] = true;
-                extras.Add(photos[j] with { File = photos[j].File with { Similarity = s } });
+                group.Add(photos[j] with { File = photos[j].File with { Similarity = s } });
             }
-            if (extras.Count > 0)
-                groups.Add(ToSimilarGroup(keep, extras));
+            if (group.Count > 1)
+                groups.Add(group);
         }
         return groups;
     }
 
-    private static DuplicateGroup ToSimilarGroup(Photo best, List<Photo> extras)
+    private static async Task<List<DuplicateGroup>> JudgeAsync(List<List<Photo>> groups, FfmpegTools ffmpeg, int parallelism, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
-        var verdict = OriginalVerdict.Judge([best.File, .. extras.Select(p => p.File)]);
-        if (verdict.Original is { } original && original.Path != best.File.Path)
+        var judged = new DuplicateGroup[groups.Count];
+        int done = 0;
+        await Parallel.ForEachAsync(Enumerable.Range(0, groups.Count), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, parallelism / 2), CancellationToken = ct }, async (i, token) =>
         {
-            var keep = extras.Single(p => p.File.Path == original.Path);
-            var others = extras.Where(p => p != keep).Prepend(best)
-                .Select(p => (Photo: p, Similarity: AreSeparateShots(keep, p) ? null : keep.Fingerprint.Match(p.Fingerprint)))
+            judged[i] = ToSimilarGroup(await WithSavedFromAsync(groups[i], ffmpeg, token).ConfigureAwait(false));
+            progress?.Report(new ProgressInfo("Comparing compression", Interlocked.Increment(ref done), groups.Count));
+        }).ConfigureAwait(false);
+        return judged.ToList();
+    }
+
+    private static async Task<List<Photo>> WithSavedFromAsync(List<Photo> group, FfmpegTools ffmpeg, CancellationToken ct)
+    {
+        var photos = group.Select(p => p with { File = WithMakeup(p.File) }).ToList();
+        var result = new List<Photo>();
+        foreach (var photo in photos)
+        {
+            var sources = new List<string>();
+            foreach (var other in photos)
+                if (photo.File is { IsDamaged: false, Makeup.Jpeg: { } jpeg } && other.File.Makeup?.Jpeg is { } coarser
+                    && await ResaveDetector.WasSavedFromAsync(photo.File.Path, jpeg, coarser, ffmpeg, ct).ConfigureAwait(false))
+                    sources.Add(other.File.Path);
+            result.Add(photo with { File = photo.File with { SavedFrom = sources } });
+        }
+        return result;
+    }
+
+    private static DuplicateFile WithMakeup(DuplicateFile file) => file with { Makeup = PhotoMakeup.Read(file.Path, file.Type) };
+
+    private static DuplicateGroup ToSimilarGroup(List<Photo> photos)
+    {
+        var best = photos[0];
+        var verdict = OriginalVerdict.Judge(photos.Select(p => p.File).ToList());
+        var better = verdict.Original is { } original ? photos.Single(p => p.File.Path == original.Path) : FindSourceOf(best, photos);
+        if (better is not null && better != best)
+        {
+            var others = photos.Where(p => p != better)
+                .Select(p => (Photo: p, Similarity: AreSeparateShots(better, p) ? null : better.Fingerprint.Match(p.Fingerprint)))
                 .ToList();
             if (others.All(o => o.Similarity is not null))
-                return new DuplicateGroup(DuplicateKind.Similar, keep.File with { Similarity = 1 },
+                return new DuplicateGroup(DuplicateKind.Similar, better.File with { Similarity = 1 },
                     others.Select(o => o.Photo.File with { Similarity = o.Similarity!.Value }).ToList()) { Verdict = verdict };
-            verdict = new OriginalVerdict(null, "not all of these look like the one with complete camera data");
+            if (verdict.IsStrong)
+                verdict = new OriginalVerdict(null, "not all of these look like the one with complete camera data");
         }
-        return new DuplicateGroup(DuplicateKind.Similar, best.File, extras.Select(p => p.File).ToList()) { Verdict = verdict };
+        return new DuplicateGroup(DuplicateKind.Similar, best.File, photos.Skip(1).Select(p => p.File).ToList()) { Verdict = verdict };
     }
+
+    private static Photo? FindSourceOf(Photo best, List<Photo> photos) =>
+        best.File.Origin == PhotoOrigin.Camera
+            ? null
+            : photos.FirstOrDefault(p => best.File.WasSavedFrom(p.File) && p.File is { SavedFrom.Count: 0, IsDamaged: false }
+                                         && (p.File.HasCaptureDate || !best.File.HasCaptureDate) && (p.File.HasLocation || !best.File.HasLocation));
 
     private static bool AreSeparateShots(Photo a, Photo b) => a.TakenAt is { } x && b.TakenAt is { } y && x != y;
 

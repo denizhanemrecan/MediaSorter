@@ -17,6 +17,8 @@ public sealed record OriginalVerdict(DuplicateFile? Original, string Reason)
         var original = fromCamera[0];
         if (original.IsDamaged)
             return new(null, "the one with complete camera data is damaged");
+        if (original.SavedFrom.Count > 0)
+            return new(null, "the one with complete camera data was saved again from a more compressed copy");
         if (lookAlikes.Any(f => f.Origin != PhotoOrigin.Upscaled && Pixels(f) > Pixels(original) * SameSizeTolerance))
             return new(null, "the one with complete camera data is not the largest");
         return new(original, "the only one with complete camera data, and no other is larger");

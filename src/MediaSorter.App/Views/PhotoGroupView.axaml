@@ -36,6 +36,7 @@
                                 <TextBlock Text="{Binding Folder}" Foreground="{StaticResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Folder}"/>
                                 <TextBlock Text="{Binding FileInfoText}" Foreground="{StaticResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Text="{Binding OriginText}" Foreground="{StaticResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis" IsVisible="{Binding Group.HasVerdict}"/>
+                                <TextBlock Text="{Binding SizeText}" Foreground="{StaticResource Fg}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0" ToolTip.Tip="{Binding SizeDetails}"/>
                                 <TextBlock Text="damaged" Foreground="{StaticResource Danger}" FontSize="11" IsVisible="{Binding IsDamaged}"/>
                                 <DockPanel Margin="0,8,0,0">
                                     <RadioButton DockPanel.Dock="Left" Content="Keep" IsChecked="{Binding IsKeep}" Foreground="{StaticResource Fg}" VerticalAlignment="Center" Cursor="Hand"/>

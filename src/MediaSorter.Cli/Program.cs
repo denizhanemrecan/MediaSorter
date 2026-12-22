@@ -193,7 +193,7 @@ static async Task<int> Duplicates(string[] args, CancellationToken ct)
             Console.WriteLine($"  {(verdict.IsStrong ? "original: strong evidence" : "original: not certain")} ({verdict.Reason})");
         Console.WriteLine($"  keep   {Describe(group.Keep)}{Origin(group, group.Keep)}");
         foreach (var extra in group.Extras)
-            Console.WriteLine($"  extra  {Describe(extra)}{(group.Kind == DuplicateKind.Similar ? $" {extra.Similarity:P1}" : "")}{Origin(group, extra)}");
+            Console.WriteLine($"  extra  {Describe(extra)}{(group.Kind == DuplicateKind.Similar ? $" {extra.Similarity:P1}" : "")}{Origin(group, extra)}{Reason(group, extra)}");
     }
     Console.WriteLine();
     Console.WriteLine($"{report.FilesScanned} files. identical: {report.Exact.Sum(g => g.Extras.Count)} extra in {report.Exact.Count} groups, {report.Exact.Sum(g => g.ExtraBytes) / 1024.0 / 1024.0:N1} MB. " +
@@ -211,6 +211,9 @@ static async Task<int> Duplicates(string[] args, CancellationToken ct)
     return result.Failed == 0 ? 0 : 3;
 
     static string Origin(DuplicateGroup group, DuplicateFile f) => group.Verdict is null ? "" : $" [{f.Origin.Describe()}]";
+
+    static string Reason(DuplicateGroup group, DuplicateFile f) =>
+        group.Kind == DuplicateKind.Exact ? "" : $"{Environment.NewLine}         {SizeReason.Explain(f, group.Keep, group.Kind).Summary}";
 
     static string Describe(DuplicateFile f) =>
         $"{f.Path} ({(f.Width > 0 ? $"{f.Width}x{f.Height}, " : "")}{f.Size / 1024.0:N0} KB{(f.HasCaptureDate ? ", date" : "")}{(f.HasLocation ? ", location" : "")}{(f.IsDamaged ? ", damaged" : "")})";

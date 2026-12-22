@@ -86,6 +86,8 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
         var keepButtons = window.GetVisualDescendants().OfType<RadioButton>().ToList();
         keepButtons.Single(b => b.DataContext == other).IsChecked = true;
         Assert.Same(other, group.Keep);
+        Assert.Equal("PNG", other.SizeText);
+        Assert.Contains("kept one", group.Tiles[0].SizeText + group.Tiles[0].SizeDetails, StringComparison.OrdinalIgnoreCase);
         Assert.Single(keepButtons, b => b.IsChecked == true);
         window.Close();
         Assert.Empty(HeadlessApp.BindingProblems);

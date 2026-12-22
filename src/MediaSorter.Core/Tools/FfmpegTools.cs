@@ -79,6 +79,13 @@ public sealed partial class FfmpegTools
         return null;
     }
 
+    public async Task<byte[]?> DecodeJpegLumaAsync(string path, int left, int top, int width, int height, CancellationToken ct)
+    {
+        var r = await RunFfmpegAsync(["-v", "error", "-noautorotate", "-f", "image2", "-pattern_type", "none", "-c:v", "mjpeg", "-i", path,
+            "-vf", $"extractplanes=y,crop={width}:{height}:{left}:{top}", "-frames:v", "1", "-f", "rawvideo", "-"], ct, binaryStdout: true).ConfigureAwait(false);
+        return r.StdOutBytes is { } luma && luma.Length == width * height ? luma : null;
+    }
+
     public async Task<string?> HashPixelsAsync(string path, string format, CancellationToken ct)
     {
         foreach (var input in ImageInputs(path, format, "format=rgba64le"))

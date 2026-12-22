@@ -1,9 +1,13 @@
+using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Planning;
 
 namespace MediaSorter.Core.Inbox;
 
 public sealed record InboxJob(string Inbox, string TargetRoot)
 {
+    public FileNaming? Naming { get; init; }
+    public IReadOnlySet<ClutterKind> SetAside { get; init; } = new HashSet<ClutterKind>();
+
     public string? Validate()
     {
         if (string.IsNullOrWhiteSpace(Inbox) || string.IsNullOrWhiteSpace(TargetRoot))

@@ -31,7 +31,7 @@ public sealed class Planner
 
         var ffmpeg = options.DeepVerifyVideos || options.VerifyPhotosByDecoding ? FfmpegTools.Locate(options.FfmpegDirectory) : null;
         var verify = new VerifyOptions(ffmpeg, options.VerifyPhotosByDecoding, options.DeepVerifyVideos);
-        var blurDecoder = options.VerifyPhotosByDecoding ? ffmpeg : null;
+        var blurDecoder = options.DetectBlur && options.VerifyPhotosByDecoding ? ffmpeg : null;
         var infos = new ConcurrentBag<MediaInfo>();
         int done = 0;
         await Parallel.ForEachAsync(files, new ParallelOptions { MaxDegreeOfParallelism = options.MaxParallelism, CancellationToken = ct }, async (path, token) =>

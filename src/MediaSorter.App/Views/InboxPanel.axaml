@@ -39,6 +39,18 @@
                                 <TextBlock Text="{Binding ToggleHint}" Classes="hint"/>
                             </StackPanel>
                         </CheckBox>
+                        <CheckBox IsChecked="{Binding NamesByDate}" AutomationProperties.Name="Name files by date">
+                            <StackPanel>
+                                <TextBlock Text="Name files by date" Classes="optionTitle"/>
+                                <TextBlock Text="Like “14 Jan 2016 11.52.jpg”. Files without a reliable date keep their name." Classes="hint"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox IsChecked="{Binding SetsClutterAside}" AutomationProperties.Name="Keep screenshots and WhatsApp apart">
+                            <StackPanel>
+                                <TextBlock Text="Keep screenshots and WhatsApp apart" Classes="optionTitle"/>
+                                <TextBlock Text="Screen recordings too. They go to Set aside instead of the Gallery." Classes="hint"/>
+                            </StackPanel>
+                        </CheckBox>
                         <TextBlock Text="{Binding WaitingFiles}" Classes="hint"/>
 
                         <WrapPanel Margin="0,16,0,0">

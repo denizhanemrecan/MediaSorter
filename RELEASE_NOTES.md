@@ -14,4 +14,14 @@ New since 1.1.1:
 - Phone inbox also runs in the background on Linux and macOS
 - Thumbnails for formats such as HEIC and TIFF when ffmpeg is installed
 
+Fixed since 1.2.0, every feature now covers every format:
+
+- Recording dates of MKV, WebM, AVI, WMV, FLV and camcorder videos, and capture dates of AVIF photos, were ignored
+- ORF, RW2 and JPEG XL photos were not recognised, and some AVIF photos were taken for HEIC
+- Cut-off HEIC, AVIF, WebP, GIF, BMP, TIFF, RAW, AVI, MKV and WMV files could pass as healthy
+- Recovery only worked for JPEG, MP4 and MOV
+- Videos and RAW photos had no preview, and screen recordings and blurry videos were not set aside
+- Phone inbox could not name files by date or keep screenshots and WhatsApp files apart
+- Cards from camcorders without a DCIM folder were not found
+
 The macOS version is built and started automatically for every change, but it has not been used on a personal Mac yet. Please report anything that looks wrong.

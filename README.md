@@ -38,13 +38,29 @@ Your originals are safe: sorting copies files by default, and every run can be u
 | **Name files by date** | Turns names like `IMG_0001.jpg` into `14 Jan 2016 11.52.jpg`, with or without the time and with your own text in front. Files without a reliable date keep their name. Off until you turn it on. |
 | **Find duplicates** | Three lists: exact copies, the same picture with different file info, and similar photos. Extras are set aside, or deleted for good if you confirm it, and you decide on the similar ones. For those it names the original when the camera data proves it strongly, and says so when it is not certain. Each copy says why its size differs: stronger compression, fewer pixels, a hidden video or just more file info. |
 | **Import from a card** | Connect a memory card and copy only what your gallery does not have yet. Every copy is checked and the card is never changed. Photos you removed after an earlier import stay away. |
-| **Phone inbox** | Pick a folder your phone copies to. New files are moved from there into the gallery in the background. Off until you turn it on. |
-| **Set aside clutter** | Keeps screenshots, WhatsApp images and possibly blurry photos out of the gallery, in their own folders. |
-| **Spot damaged files** | Opens every photo to catch files that look fine but are corrupt inside. |
+| **Phone inbox** | Pick a folder your phone copies to. New files are moved from there into the gallery in the background, named by date and with screenshots and WhatsApp files kept apart if you like. Off until you turn it on. |
+| **Set aside clutter** | Keeps screenshots, screen recordings, WhatsApp files and possibly blurry photos and videos out of the gallery, in their own folders. |
+| **Spot damaged files** | Checks photos and videos to catch files that look fine but are cut off or corrupt inside. |
 | **Fix wrong extensions** | Detects the real format from the content and corrects the name of the copy. |
-| **Recover videos** | Rebuilds H.264 MP4 and MOV recordings that were cut off before they were finished. |
-| **Salvage photos** | Saves the intact part and the embedded preview of a damaged JPEG. |
-| **Search in plain language** | Finds photos from a description such as "sunset at the beach", fully offline (command line). |
+| **Recover videos** | Rebuilds H.264 MP4 and MOV recordings that were cut off before they were finished, and saves the readable part of damaged MKV, WebM, AVI, WMV, FLV, MPEG and camcorder videos. |
+| **Salvage photos** | Saves the intact part of a damaged JPEG, PNG, HEIC, AVIF, WebP, TIFF, GIF or BMP, and the built-in preview of a JPEG or RAW photo. |
+| **Search in plain language** | Finds photos and videos from a description such as "sunset at the beach", fully offline (command line). Videos are found by one frame. |
+
+### Formats
+
+Photos: JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC/HEIF, AVIF, JPEG XL and RAW (NEF, CR2, CR3, ARW, DNG, RAF, ORF, RW2, PEF and others). Videos: MP4, MOV, M4V, 3GP, MKV, WebM, AVI, WMV, FLV, MPEG, TS and MTS/M2TS.
+
+An automated test checks dates, locations, previews, health and recovery for every one of them. What a format can't do is shown when you point at a file in the app:
+
+| Format | Limit |
+|---|---|
+| RAW | Damage inside the raw picture data can't be noticed or repaired |
+| JPEG XL | A damaged picture can't be repaired |
+| BMP, GIF, MPEG | No field for a capture date or location |
+| AVI, TS, MTS/M2TS | No field for a location |
+| MPEG, TS, MTS/M2TS, FLV | A missing end can go unnoticed |
+| BMP, AVI, MPEG | Small damage can go unnoticed |
+| HEVC in MP4 and MOV | Can't be rebuilt when the index is missing |
 
 ## Install
 

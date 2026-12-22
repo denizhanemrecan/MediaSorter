@@ -20,6 +20,7 @@ public sealed record SortOptions
     public bool DeepVerifyVideos { get; init; } = true;
     public int MaxParallelism { get; init; } = Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
     public bool DetectClutter { get; init; }
+    public bool DetectBlur { get; init; } = true;
     public IReadOnlySet<ClutterKind> SetAside { get; init; } = new HashSet<ClutterKind>();
     public IReadOnlySet<string> KeepInGallery { get; init; } = new HashSet<string>();
     public string? FfmpegDirectory { get; init; }

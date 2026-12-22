@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using MetadataExtractor;
+using MetadataExtractor.Formats.Png;
+using MetadataExtractor.Formats.Xmp;
 using MetadataDirectory = MetadataExtractor.Directory;
 
 namespace MediaSorter.Core.Analysis;
@@ -33,6 +35,9 @@ public static partial class DateResolver
         ("Date/Time", 4)
     ];
 
+    private const int LastExifPriority = 2;
+    private static readonly string[] XmpDates = ["exif:DateTimeOriginal", "photoshop:DateCreated", "xmp:CreateDate"];
+
     private static readonly string[] UtcDirectories = ["QuickTime Movie Header", "QuickTime Track Header", "MP4", "MP4 Movie Header"];
 
     private static readonly Dictionary<string, int> MonthNames = BuildMonthTable();
@@ -41,6 +46,8 @@ public static partial class DateResolver
     {
         if (type.Kind != MediaKind.Unknown && TryFromMetadata(path, out var meta, out var detail))
             return new(meta, DateSource.Metadata, detail);
+        if (ContainerDate.TryRead(path, type, out var recorded, out var container) && IsPlausible(recorded))
+            return new(recorded, DateSource.Metadata, container);
         if (TryFromFileName(Path.GetFileNameWithoutExtension(path), out var named))
             return new(named, DateSource.FileName, "file name");
         return FromFileSystem(File.GetCreationTime(path), File.GetLastWriteTime(path));
@@ -58,7 +65,7 @@ public static partial class DateResolver
         IReadOnlyList<MetadataDirectory> directories;
         try
         {
-            directories = ImageMetadataReader.ReadMetadata(path);
+            directories = PhotoMetadata.Read(path);
         }
         catch
         {
@@ -82,7 +89,26 @@ public static partial class DateResolver
                 detail = $"{dir.Name}: {tag.Name}";
             }
         }
-        return bestPriority != int.MaxValue;
+        if (bestPriority <= LastExifPriority || FromText(directories) is not { } written)
+            return bestPriority != int.MaxValue;
+        (value, detail) = written;
+        return true;
+    }
+
+    private static (DateTime Value, string Detail)? FromText(IReadOnlyList<MetadataDirectory> directories)
+    {
+        var properties = directories.OfType<XmpDirectory>().SelectMany(d => d.GetXmpProperties()).ToList();
+        foreach (var name in XmpDates)
+            foreach (var (key, text) in properties)
+                if (key.Equals(name, StringComparison.OrdinalIgnoreCase) && ContainerDate.Parse(text) is { } date && IsPlausible(date))
+                    return (date, $"XMP: {name}");
+
+        foreach (var directory in directories.OfType<PngDirectory>())
+            if (directory.GetObject(PngDirectory.TagTextualData) is IEnumerable<MetadataExtractor.KeyValuePair> texts)
+                foreach (var text in texts)
+                    if (text.Key.Equals("Creation Time", StringComparison.OrdinalIgnoreCase) && ContainerDate.Parse(text.Value.ToString()) is { } date && IsPlausible(date))
+                        return (date, "PNG: Creation Time");
+        return null;
     }
 
     public static bool TryFromFileName(string name, out DateTime value)

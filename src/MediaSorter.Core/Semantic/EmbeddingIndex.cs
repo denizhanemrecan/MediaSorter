@@ -77,7 +77,7 @@ public sealed class EmbeddingIndex
         var stateFolder = Path.Combine(_root, Planner.StateFolder);
         var current = Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
             .Where(f => !f.StartsWith(stateFolder, PathRules.Comparison))
-            .Where(f => FileTypeDetector.Detect(f).Kind == MediaKind.Photo)
+            .Where(f => FileTypeDetector.Detect(f).Kind != MediaKind.Unknown)
             .Select(f => (Full: f, Info: new FileInfo(f), Relative: Path.GetRelativePath(_root, f)))
             .ToList();
 

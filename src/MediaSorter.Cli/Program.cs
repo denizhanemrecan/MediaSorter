@@ -61,7 +61,7 @@ static int Usage()
                             copies only what <target> doesn't have yet from a memory card or folder;
                             nothing on it is changed. Without --from it uses the connected card.
                             Files you removed after an earlier import are skipped unless --include-removed
-        mediasorter inbox   --inbox <dir> --target <dir>
+        mediasorter inbox   --inbox <dir> --target <dir> [--set-aside <k>] [--rename <s>]
                             one pass: moves finished photos and videos from the inbox into <target>/Gallery
         mediasorter undo    --target <dir> [--journal <file>] [--inbox-run]
                             --inbox-run undoes the last inbox pass instead of the last run
@@ -107,6 +107,9 @@ static async Task<int> Inspect(string[] files, CancellationToken ct)
         Console.WriteLine(file);
         Console.WriteLine($"  type    : {info.Type.Kind} / {info.Type.Format} (expected extension {info.Type.Extension}{(FileTypeDetector.ExtensionMatches(file, info.Type) ? "" : ", MISMATCH")})");
         Console.WriteLine($"  date    : {info.Date.Value:yyyy-MM-dd HH:mm:ss} from {info.Date.Source} ({info.Date.Detail})");
+        Console.WriteLine($"  location: {(MediaLocation.Read(file, info.Type) is { } place ? FormattableString.Invariant($"{place.Latitude:0.####}, {place.Longitude:0.####}") : "none")}");
+        if (info.Type.Describe() is { Length: > 0 } limits)
+            Console.WriteLine($"  limits  : {limits}");
         Console.WriteLine($"  health  : {(info.Health.IsBroken ? "BROKEN - " + info.Health.Reason : "ok")}");
         if (info.Defect != Defect.None)
             Console.WriteLine($"  defect  : {info.Defect.Describe()}{(info.EmbeddedJpegs > 0 ? $", {info.EmbeddedJpegs} embedded JPEG(s)" : "")}");
@@ -288,12 +291,12 @@ static async Task<int> Inbox(string[] args, CancellationToken ct)
 {
     var a = new Args(args);
     var progress = new ConsoleProgress();
-    var result = await InboxSorter.RunAsync(new InboxJob(a.Required("--inbox"), a.Required("--target")), InboxSorter.InteractiveSettle, waitForSettle: true, maxParallelism: 2, progress, ct);
+    var result = await InboxSorter.RunAsync(new InboxJob(a.Required("--inbox"), a.Required("--target")) { Naming = ParseNaming(a), SetAside = ParseClutter(a.Value("--set-aside")) }, InboxSorter.InteractiveSettle, waitForSettle: true, maxParallelism: 2, progress, ct);
     progress.Finish();
     PrintSkipped(result.Skipped ?? [], a);
     if (result.Problem is not null)
         throw new ArgumentException(result.Problem);
-    Console.WriteLine($"gallery {result.Sorted}, duplicates {result.Duplicates}, broken {result.Broken}, still arriving {result.Waiting}, damaged and waiting {result.Damaged}, left alone {result.LeftAlone}");
+    Console.WriteLine($"gallery {result.Sorted}, set aside {result.SetAside}, duplicates {result.Duplicates}, broken {result.Broken}, still arriving {result.Waiting}, damaged and waiting {result.Damaged}, left alone {result.LeftAlone}");
     return result.Skipped is { Count: > 0 } ? 3 : 0;
 }
 
@@ -387,7 +390,7 @@ static async Task<int> Recover(string[] args, CancellationToken ct)
         var output = Path.Combine(dir, Path.GetFileNameWithoutExtension(input) + "_recovered.mp4");
         var result = await videoRecovery.RecoverAsync(input, output, videoOptions, new Progress<string>(Console.WriteLine), ct);
         if (result.Success) ok++; else failed++;
-        Console.WriteLine(result.Success ? $"OK   {output}" : $"FAIL {Path.GetFileName(input)}: {result.Message}");
+        Console.WriteLine(result.Success ? $"OK   {result.OutputPath}" : $"FAIL {Path.GetFileName(input)}: {result.Message}");
     }
 
     Console.WriteLine($"recovered {ok}, nothing salvageable {failed}");

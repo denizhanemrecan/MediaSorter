@@ -6,9 +6,9 @@ using MediaSorter.Core.Tools;
 namespace MediaSorter.Core.Inbox;
 
 public sealed record InboxResult(int Sorted = 0, int Duplicates = 0, int Broken = 0, int Waiting = 0, int Damaged = 0, int LeftAlone = 0,
-    IReadOnlyList<SkippedFile>? Skipped = null, string? Problem = null)
+    IReadOnlyList<SkippedFile>? Skipped = null, string? Problem = null, int SetAside = 0)
 {
-    public int Moved => Sorted + Duplicates + Broken;
+    public int Moved => Sorted + Duplicates + Broken + SetAside;
 }
 
 public static class InboxSorter
@@ -65,7 +65,7 @@ public static class InboxSorter
         try
         {
             if (ready.Count > 0)
-                outcome = await SortAsync(target, stateDirectory, ready, entries, maxParallelism, progress, ct).ConfigureAwait(false);
+                outcome = await SortAsync(job, target, stateDirectory, ready, entries, maxParallelism, progress, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -88,7 +88,7 @@ public static class InboxSorter
         ? new SkippedFile(path, FileType.Unknown, SkipStep.Check, SkipReason.UnknownFormat)
         : null;
 
-    private static async Task<InboxResult> SortAsync(string target, string stateDirectory, List<string> ready, Dictionary<string, InboxEntry> entries,
+    private static async Task<InboxResult> SortAsync(InboxJob job, string target, string stateDirectory, List<string> ready, Dictionary<string, InboxEntry> entries,
         int maxParallelism, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
         var staging = Path.Combine(stateDirectory, StagingFolder);
@@ -99,6 +99,10 @@ public static class InboxSorter
             Sources = ready,
             TargetRoot = target,
             Template = LayoutTemplate.KindFirst,
+            Naming = job.Naming,
+            DetectClutter = job.SetAside.Count > 0,
+            DetectBlur = job.SetAside.Contains(ClutterKind.Blurry),
+            SetAside = job.SetAside,
             Move = true,
             MaxParallelism = maxParallelism
         }, progress, ct).ConfigureAwait(false);
@@ -140,7 +144,8 @@ public static class InboxSorter
             entries.Remove(item.SourcePath);
         int duplicates = moved.Count(i => i.Action == PlanAction.SkipDuplicate);
         int sorted = moved.Count(i => i.IsActionable && i.Category == PlanCategory.Gallery);
-        return new InboxResult(sorted, duplicates, moved.Count - sorted - duplicates, Skipped: skipped);
+        int setAside = moved.Count(i => i.Category == PlanCategory.SetAside && i.IsActionable);
+        return new InboxResult(sorted, duplicates, moved.Count - sorted - duplicates - setAside, Skipped: skipped, SetAside: setAside);
     }
 
     private static Dictionary<string, InboxEntry> Observe(string inbox, Dictionary<string, InboxEntry> known, ICollection<SkippedFile> skipped, CancellationToken ct)

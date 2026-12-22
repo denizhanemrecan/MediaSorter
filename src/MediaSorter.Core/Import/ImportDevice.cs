@@ -6,13 +6,15 @@ public sealed record ImportDevice(string Root, string Name)
 {
     private const string CameraFolder = "DCIM";
 
-    private static readonly string[] MediaFolders =
+    private static readonly string[] CameraFolders =
     [
-        CameraFolder, "Pictures", "Movies", "MP_ROOT",
+        CameraFolder, "MP_ROOT", "SD_VIDEO", "CONTENTS",
         Path.Combine("PRIVATE", "M4ROOT", "CLIP"),
         Path.Combine("PRIVATE", "AVCHD", "BDMV", "STREAM"),
         Path.Combine("AVCHD", "BDMV", "STREAM")
     ];
+
+    private static readonly string[] MediaFolders = [.. CameraFolders, "Pictures", "Movies"];
 
     private static readonly string[] UnixMountFolders = ["/media/", "/run/media/", "/mnt/", "/Volumes/"];
     private static readonly string[] CompanionExtensions = [".thm", ".lrv", ".lrf"];
@@ -51,7 +53,7 @@ public sealed record ImportDevice(string Root, string Name)
         ? type == DriveType.Removable
         : UnixMountFolders.Any(f => root.StartsWith(f, StringComparison.Ordinal));
 
-    private static bool HasCameraFolder(string root) => Directory.Exists(Path.Combine(root, CameraFolder));
+    private static bool HasCameraFolder(string root) => CameraFolders.Any(f => Directory.Exists(Path.Combine(root, f)));
 
     private IEnumerable<DirectoryInfo> StartFolders() => HasCameraFolder(Root)
         ? MediaFolders.Select(f => new DirectoryInfo(Path.Combine(Root, f))).Where(f => f.Exists)

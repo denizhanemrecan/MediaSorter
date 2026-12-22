@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Tools;
 using MetadataExtractor;
 using Directory = System.IO.Directory;
@@ -11,17 +12,19 @@ public sealed record PhotoRecoveryResult(bool Success, string Message, IReadOnly
 public sealed class PhotoRecovery(FfmpegTools ffmpeg)
 {
     private const int MinUsefulRows = 64;
+    private const int RowBand = 8;
+    private const long MaxPaddedBytes = 512L * 1024 * 1024;
     private const ushort OrientationTag = 0x0112;
 
     public async Task<PhotoRecoveryResult> RecoverAsync(string input, string outputDirectory, CancellationToken ct)
     {
         var data = await File.ReadAllBytesAsync(input, ct).ConfigureAwait(false);
         if (data.Length < 4 || data[0] != 0xFF || data[1] != 0xD8)
-            return new PhotoRecoveryResult(false, "not a JPEG; only JPEG salvage is supported", []);
+            return await RecoverOtherAsync(input, FileTypeDetector.Detect(input), data, outputDirectory, ct).ConfigureAwait(false);
 
         Directory.CreateDirectory(outputDirectory);
         var stem = Path.GetFileNameWithoutExtension(input).Trim();
-        var transform = OrientationFilter(ReadOrientation(input));
+        var transform = ImageOrientation.Filter(ReadOrientation(input));
         var outputs = new List<string>();
         var notes = new List<string>();
         var tempDir = Path.Combine(Path.GetTempPath(), "mediasorter-photo-" + Guid.NewGuid().ToString("N"));
@@ -80,6 +83,85 @@ public sealed class PhotoRecovery(FfmpegTools ffmpeg)
         {
             try { Directory.Delete(tempDir, recursive: true); } catch (IOException) { }
         }
+    }
+
+    private async Task<PhotoRecoveryResult> RecoverOtherAsync(string input, FileType type, byte[] data, string outputDirectory, CancellationToken ct)
+    {
+        if (type.Kind != MediaKind.Photo)
+            return new PhotoRecoveryResult(false, "not a photo", []);
+
+        Directory.CreateDirectory(outputDirectory);
+        var stem = Path.GetFileNameWithoutExtension(input).Trim();
+        var outputs = new List<string>();
+        var notes = new List<string>();
+        var tempDir = Directory.CreateTempSubdirectory("mediasorter-photo-").FullName;
+        try
+        {
+            if (await RawPreview.ReadAsync(input, ct).ConfigureAwait(false) is { } preview)
+            {
+                var source = Path.Combine(tempDir, "preview.jpg");
+                await File.WriteAllBytesAsync(source, preview.Jpeg, ct).ConfigureAwait(false);
+                var path = UniquePath(outputDirectory, $"{stem}_preview.jpg");
+                if (await EncodeAsync(source, ImageOrientation.Filter(preview.Orientation), null, path, ct).ConfigureAwait(false))
+                {
+                    outputs.Add(path);
+                    notes.Add("built-in preview");
+                }
+            }
+
+            if (type.IsRaw)
+                notes.Add("RAW picture data can't be rebuilt");
+            else
+                await SalvagePictureAsync(input, type, data, tempDir, Path.Combine(outputDirectory, stem), outputs, notes, ct).ConfigureAwait(false);
+
+            var timestamp = File.GetLastWriteTime(input);
+            foreach (var output in outputs)
+                File.SetLastWriteTime(output, timestamp);
+            return new PhotoRecoveryResult(outputs.Count > 0, string.Join(", ", notes), outputs);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    private async Task SalvagePictureAsync(string input, FileType type, byte[] data, string tempDir, string outputStem, List<string> outputs, List<string> notes, CancellationToken ct)
+    {
+        var whole = Path.Combine(tempDir, "whole" + type.Extension);
+        long expected = FileCompleteness.ExpectedLength(input, type);
+        await File.WriteAllBytesAsync(whole, type.Format == "PNG" ? PngSalvage.Rebuild(data) ?? data : Padded(data, expected), ct).ConfigureAwait(false);
+
+        var picture = Path.Combine(tempDir, "picture.png");
+        if (await ffmpeg.DecodeDamagedAsync(whole, type.Format, picture, ct).ConfigureAwait(false) is not { } decoded)
+        {
+            notes.Add($"no picture data left to read in this {type.Format}");
+            return;
+        }
+
+        int rows = IntactRowAnalyzer.RowsBeforeFlatEnd(decoded.Pixels, decoded.Width, decoded.Height, RowBand);
+        if (rows < Math.Min(MinUsefulRows, decoded.Height))
+        {
+            notes.Add("no intact rows in the picture");
+            return;
+        }
+        bool isWhole = rows >= decoded.Height - RowBand;
+        var path = UniquePath(Path.GetDirectoryName(outputStem)!, Path.GetFileName(outputStem) + (isWhole ? "_decoded.png" : "_partial.png"));
+        if (!await ffmpeg.CropToPngAsync(picture, isWhole ? decoded.Height : rows, path, ct).ConfigureAwait(false))
+            return;
+        outputs.Add(path);
+        notes.Add(isWhole ? WholePictureNote(data.Length, expected) : $"top {rows}/{decoded.Height} px ({100.0 * rows / decoded.Height:F0}%)");
+    }
+
+    private static string WholePictureNote(long actual, long expected) => expected > actual
+        ? $"picture saved, but {100.0 * (expected - actual) / expected:F0}% of its data was missing"
+        : "full image (some parts may be damaged)";
+
+    private static byte[] Padded(byte[] data, long expected)
+    {
+        if (expected <= data.Length || expected > MaxPaddedBytes)
+            return data;
+        Array.Resize(ref data, (int)expected);
+        return data;
     }
 
     private async Task<(string Path, int Width, int Height)?> ExtractPreviewAsync(byte[] data, string tempDir, CancellationToken ct)
@@ -162,18 +244,6 @@ public sealed class PhotoRecovery(FfmpegTools ffmpeg)
         return 1;
     }
 
-    private static string? OrientationFilter(int orientation) => orientation switch
-    {
-        2 => "hflip",
-        3 => "hflip,vflip",
-        4 => "vflip",
-        5 => "transpose=0",
-        6 => "transpose=1",
-        7 => "transpose=3",
-        8 => "transpose=2",
-        _ => null
-    };
-
     private static string UniquePath(string dir, string fileName)
     {
         var path = Path.Combine(dir, fileName);
@@ -229,6 +299,16 @@ public static class IntactRowAnalyzer
 {
     private const double FlatBandStdDev = 1.5;
     private const double MinCrossJump = 12;
+
+    public static int RowsBeforeFlatEnd(byte[] luma, int width, int height, int band)
+    {
+        int bands = height / band;
+        if (bands == 0 || BandStdDev(luma, width, (bands - 1) * band, band) >= FlatBandStdDev)
+            return height;
+        while (bands > 0 && BandStdDev(luma, width, (bands - 1) * band, band) < FlatBandStdDev)
+            bands--;
+        return bands * band;
+    }
 
     public static int IntactRows(byte[] luma, int width, int height, int mcu)
     {

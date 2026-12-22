@@ -2,12 +2,16 @@ using System.Buffers.Binary;
 using System.Text;
 using System.Text.RegularExpressions;
 using MediaSorter.Core.Tools;
+using MetadataExtractor;
+using MetadataExtractor.Formats.Exif;
 
 namespace MediaSorter.Core.Analysis;
 
 public static partial class ClutterDetector
 {
     private const double BlurryFrom = 0.42;
+    private const double BlurryVideoFrom = 0.5;
+    private const int VideoSide = 512;
     private const int HeadBytes = 16 * 1024;
 
     private static readonly HashSet<(int Short, int Long)> PhoneScreens =
@@ -24,9 +28,9 @@ public static partial class ClutterDetector
             return ClutterKind.None;
         if (FromPath(path) is var named and not ClutterKind.None)
             return named;
-        if (type.Kind != MediaKind.Photo || UpscaleName().IsMatch(Path.GetFileNameWithoutExtension(path)))
+        if (UpscaleName().IsMatch(Path.GetFileNameWithoutExtension(path)))
             return ClutterKind.None;
-        if (await LooksLikeScreenshotAsync(path, type, ct).ConfigureAwait(false))
+        if (type.Kind == MediaKind.Video ? IsMarkedAsRecording(path, type) : await LooksLikeScreenshotAsync(path, type, ct).ConfigureAwait(false))
             return ClutterKind.Screenshot;
         return blurDecoder is not null && await IsBlurryAsync(path, type, blurDecoder, ct).ConfigureAwait(false)
             ? ClutterKind.Blurry
@@ -54,8 +58,25 @@ public static partial class ClutterDetector
         int read;
         await using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1, FileOptions.Asynchronous))
             read = await file.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct).ConfigureAwait(false);
-        return HasScreenshotMarker(head.AsSpan(0, read)) || type.Format == "PNG" && HasPhoneScreenSize(head.AsSpan(0, read));
+        return HasScreenshotMarker(head.AsSpan(0, read)) || type.Format == "PNG" && HasPhoneScreenSize(head.AsSpan(0, read))
+            || type.Format is "HEIC" or "AVIF" or "WEBP" or "TIFF" && IsMarkedAsScreenshot(path);
     }
+
+    private static bool IsMarkedAsScreenshot(string path)
+    {
+        try
+        {
+            return ImageMetadataReader.ReadMetadata(path).OfType<ExifSubIfdDirectory>()
+                .Any(d => d.GetDescription(ExifDirectoryBase.TagUserComment)?.Trim() == "Screenshot");
+        }
+        catch (ImageProcessingException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsMarkedAsRecording(string path, FileType type) =>
+        type.IsIsoBmff && MovieHeader.Read(path).AsSpan().IndexOf("ReplayKitRecording"u8) >= 0;
 
     private static bool HasScreenshotMarker(ReadOnlySpan<byte> head) => head.IndexOf("ASCII\0\0\0Screenshot"u8) >= 0;
 
@@ -70,16 +91,21 @@ public static partial class ClutterDetector
 
     private static async Task<bool> IsBlurryAsync(string path, FileType type, FfmpegTools ffmpeg, CancellationToken ct)
     {
-        var image = await ffmpeg.DecodeGrayAsync(path, type.Format, BlurEstimator.Side, ct).ConfigureAwait(false);
-        return image is { HasErrors: false }
-               && Math.Min(image.Width, image.Height) >= BlurEstimator.Side
-               && BlurEstimator.Estimate(image.Pixels) >= BlurryFrom;
+        var (side, limit) = type.Kind == MediaKind.Video ? (VideoSide, BlurryVideoFrom) : (BlurEstimator.Side, BlurryFrom);
+        int frames = 0;
+        await foreach (var image in ffmpeg.SampleGrayAsync(path, type, side, ct).ConfigureAwait(false))
+        {
+            if (image.HasErrors || Math.Min(image.Width, image.Height) < side || !(BlurEstimator.Estimate(image.Pixels, side) >= limit))
+                return false;
+            frames++;
+        }
+        return frames > 0;
     }
 
     [GeneratedRegex(@"(?<!\d)\d{8}-WA\d{4}|^WhatsApp (Image|Video|Görsel|Resim|Animated)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WhatsAppName();
 
-    [GeneratedRegex(@"screen[-_ ]?(shot|cap|record)|RPReplay|ekran[-_ ]?(g[öo]r[üu]nt[üu]|resmi|al[ıi]nt[ıi]|kayd[ıi])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"screen[-_ ]?(shot|cap|record|cast)|RPReplay|ekran[-_ ]?(g[öo]r[üu]nt[üu]|resmi|al[ıi]nt[ıi]|kayd[ıi])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ScreenshotName();
 
     [GeneratedRegex(@"^(screen ?shots?|ekran görüntüleri)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

@@ -124,8 +124,11 @@ public sealed partial class FfmpegTools
             ? ["-map", "0:V:0", "-vf", "format=rgba", "-f", "framehash"]
             : ["-map", "0:V", "-map", "0:a?", "-map", "0:s?", "-c", "copy", "-f", "streamhash"];
         var r = await RunFfmpegAsync(["-v", "error", "-i", path, .. output, "-hash", "sha256", "-"], ct).ConfigureAwait(false);
-        return r.ExitCode == 0 && r.StdErr.Trim().Length == 0 && r.StdOut.Length > 0 ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(r.StdOut))) : null;
+        return r.ExitCode == 0 && !HasReadErrors(r.StdErr) && r.StdOut.Length > 0 ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(r.StdOut))) : null;
     }
+
+    private static bool HasReadErrors(string log) =>
+        log.Split('\n').Any(l => l.Trim().Length > 0 && !l.Contains("monoton", StringComparison.OrdinalIgnoreCase) && !l.Contains("Last message repeated", StringComparison.Ordinal));
 
     public async Task<byte[]?> DecodeJpegLumaAsync(string path, int left, int top, int width, int height, CancellationToken ct)
     {

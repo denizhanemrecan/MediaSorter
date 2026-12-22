@@ -179,9 +179,8 @@ public sealed partial class MainViewModel
         {
             var progress = ProgressReporter();
             var result = await Task.Run(() => DuplicateDeleter.DeleteAsync(prompt.Picked.Select(p => p.Move).ToList(), prompt.Kind, TargetRoot, progress, ct), ct);
-            foreach (var error in result.Errors)
-                Log(error);
-            Status = $"{(result.Deleted == 1 ? "1 file" : $"{result.Deleted:N0} files")} deleted, {DuplicateTile.FormatSize(result.FreedBytes)} freed{(result.Errors.Count > 0 ? $", {result.Errors.Count:N0} skipped (see log)" : "")}.";
+            LogSkipped(SkipSource.Working, result.Skipped);
+            Status = $"{(result.Deleted == 1 ? "1 file" : $"{result.Deleted:N0} files")} deleted, {DuplicateTile.FormatSize(result.FreedBytes)} freed{(result.Skipped.Count > 0 ? $", {result.Skipped.Count:N0} skipped (reasons above)" : "")}.";
             Log(Status);
         });
         RemoveGone(prompt.Picked, prompt.Groups, "Identical copies deleted", gone => $"{gone:N0} deleted permanently.");
@@ -195,9 +194,8 @@ public sealed partial class MainViewModel
         {
             var progress = ProgressReporter();
             var result = await Task.Run(() => DuplicateMover.MoveAsync(picked.Select(p => p.Move).ToList(), TargetRoot, progress, ct), ct);
-            foreach (var error in result.Errors)
-                Log(error);
-            Status = $"{(result.Succeeded == 1 ? "1 file" : $"{result.Succeeded:N0} files")} moved to Duplicates{(result.Failed > 0 ? $", {result.Failed:N0} skipped (see log)" : "")}. Undo puts them back.";
+            LogSkipped(SkipSource.Working, result.Skipped);
+            Status = $"{(result.Succeeded == 1 ? "1 file" : $"{result.Succeeded:N0} files")} moved to Duplicates{(result.Failed > 0 ? $", {result.Failed:N0} skipped (reasons above)" : "")}. Undo puts them back.";
         });
         RemoveGone(picked, groups, "Identical copies set aside", gone => $"{gone:N0} moved to the Duplicates folder in {TargetRoot}. Undo last run puts them back.");
     }

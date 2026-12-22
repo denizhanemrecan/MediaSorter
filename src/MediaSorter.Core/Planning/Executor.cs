@@ -1,15 +1,19 @@
 using MediaSorter.Core.Inbox;
+using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
 using System.Globalization;
 using System.Text;
 
 namespace MediaSorter.Core.Planning;
 
-public sealed record ExecutionResult(int Succeeded, int Failed, IReadOnlyList<string> Errors, string JournalPath);
+public sealed record ExecutionResult(int Succeeded, IReadOnlyList<SkippedFile> Skipped, string JournalPath)
+{
+    public int Failed => Skipped.Count;
+}
 
 internal sealed record VerifiedCopy(string Source, string Destination, string Hash, string JournalPath);
 
-internal sealed record PendingMove(string Source, string Destination, Func<string?>? Refuse = null);
+internal sealed record PendingMove(string Source, string Destination, SkipStep Step, Func<SkipReason?>? Refuse = null);
 
 public static class Executor
 {
@@ -29,7 +33,7 @@ public static class Executor
         var journalPath = NewJournalPath(stateDir);
 
         int ok = 0;
-        var errors = new List<string>();
+        var skipped = new List<SkippedFile>();
         await using var journal = new StreamWriter(journalPath, append: false, Encoding.UTF8);
 
         for (int i = 0; i < actionable.Count; i++)
@@ -61,18 +65,18 @@ public static class Executor
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                errors.Add($"{item.SourcePath}: {ex.Message}");
+                skipped.Add(SkippedFile.From(item.SourcePath, item.Action == PlanAction.Move ? SkipStep.Move : SkipStep.Copy, ex, item.Media.Type));
             }
         }
 
         progress?.Report(new ProgressInfo("Done", actionable.Count, actionable.Count));
-        return new ExecutionResult(ok, errors.Count, errors, journalPath);
+        return new ExecutionResult(ok, skipped, journalPath);
     }
 
     public static async Task<ExecutionResult> FixExtensionsInPlaceAsync(SortPlan plan, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
         var targets = plan.With(Analysis.Defect.WrongExtension).ToList();
-        var moves = targets.Select(t => new PendingMove(t.SourcePath, Path.ChangeExtension(t.SourcePath, t.Media.Type.Extension))).ToList();
+        var moves = targets.Select(t => new PendingMove(t.SourcePath, Path.ChangeExtension(t.SourcePath, t.Media.Type.Extension), SkipStep.Rename)).ToList();
         return await MoveJournaledAsync(moves, plan.Options.TargetRoot, "rename", "Renaming", progress, ct).ConfigureAwait(false);
     }
 
@@ -84,7 +88,7 @@ public static class Executor
         var journalPath = NewJournalPath(stateDir, "-" + journalSuffix);
 
         int ok = 0;
-        var errors = new List<string>();
+        var skipped = new List<SkippedFile>();
         await using var journal = new StreamWriter(journalPath, append: false, Encoding.UTF8);
         for (int i = 0; i < moves.Count; i++)
         {
@@ -94,10 +98,7 @@ public static class Executor
             try
             {
                 if (moves[i].Refuse?.Invoke() is { } reason)
-                {
-                    errors.Add($"{source}: {reason}");
-                    continue;
-                }
+                    throw new SkipException(reason);
                 var destination = FreePath.For(moves[i].Destination);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 await VerifiedMove.MoveAsync(source, destination, ct, stagingDirectory).ConfigureAwait(false);
@@ -107,11 +108,11 @@ public static class Executor
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                errors.Add($"{source}: {ex.Message}");
+                skipped.Add(SkippedFile.From(source, moves[i].Step, ex));
             }
         }
         progress?.Report(new ProgressInfo("Done", moves.Count, moves.Count));
-        return new ExecutionResult(ok, errors.Count, errors, journalPath);
+        return new ExecutionResult(ok, skipped, journalPath);
     }
 
     public static async Task<ExecutionResult> UndoAsync(string journalPath, IProgress<ProgressInfo>? progress, CancellationToken ct)
@@ -125,7 +126,7 @@ public static class Executor
         var lines = (await File.ReadAllLinesAsync(journalPath, ct).ConfigureAwait(false)).ToList();
         lines.Reverse();
         int ok = 0;
-        var errors = new List<string>();
+        var skipped = new List<SkippedFile>();
         for (int i = 0; i < lines.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -143,7 +144,7 @@ public static class Executor
                 else if (File.Exists(dst))
                 {
                     if (!OriginalIsIntact(src, dst))
-                        throw new IOException("the original is gone or has changed; the copy was kept");
+                        throw new SkipException(SkipReason.KeptOriginalChanged);
                     File.Delete(dst);
                 }
                 DeleteEmptyParents(Path.GetDirectoryName(dst)!, targetRoot);
@@ -151,14 +152,14 @@ public static class Executor
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                errors.Add($"{dst}: {ex.Message}");
+                skipped.Add(SkippedFile.From(dst, SkipStep.Undo, ex));
             }
         }
         if (isInbox)
             InboxState.HoldUndone(targetRoot, putBack);
-        if (errors.Count == 0)
+        if (skipped.Count == 0)
             File.Move(journalPath, journalPath + UndoneExtension, overwrite: true);
-        return new ExecutionResult(ok, errors.Count, errors, journalPath);
+        return new ExecutionResult(ok, skipped, journalPath);
     }
 
     public static string? LatestJournal(string targetRoot, bool inbox = false)

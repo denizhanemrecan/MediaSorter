@@ -21,7 +21,7 @@ public class MoveAndUndoTests
 
         var undone = await UndoAsync(moved);
 
-        Assert.Empty(undone.Errors);
+        Assert.Empty(undone.Skipped);
         Assert.Equal(before, temp.Snapshot("in"));
         Assert.Empty(temp.Snapshot("out"));
         Assert.Null(Executor.LatestJournal(temp.At("out")));
@@ -51,7 +51,7 @@ public class MoveAndUndoTests
 
         var undone = await UndoAsync(copied);
 
-        Assert.Single(undone.Errors);
+        Assert.Single(undone.Skipped);
         Assert.Single(temp.Snapshot("out"));
     }
 
@@ -65,7 +65,7 @@ public class MoveAndUndoTests
 
         var undone = await UndoAsync(moved);
 
-        Assert.Single(undone.Errors);
+        Assert.Single(undone.Skipped);
         Assert.Equal("new", File.ReadAllText(temp.At("in", "a.jpg")));
         Assert.Single(temp.Snapshot("out"));
     }
@@ -173,7 +173,7 @@ public class MoveAndUndoTests
     {
         var plan = await new Planner().BuildAsync(Samples.Sort(temp, move), null, CancellationToken.None);
         var result = await Executor.ExecuteAsync(plan, null, CancellationToken.None);
-        Assert.Empty(result.Errors);
+        Assert.Empty(result.Skipped);
         return result;
     }
 

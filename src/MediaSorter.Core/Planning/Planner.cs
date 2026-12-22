@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using MediaSorter.Core.Analysis;
+using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Planning;
@@ -25,7 +26,8 @@ public sealed class Planner
             .ToArray();
 
         progress?.Report(new ProgressInfo("Scanning", 0, 0));
-        var files = EnumerateSources(options.Sources, managedRoots, ct);
+        var skipped = new List<SkippedFile>();
+        var files = EnumerateSources(options.Sources, managedRoots, ct, skipped);
 
         var ffmpeg = options.DeepVerifyVideos || options.VerifyPhotosByDecoding ? FfmpegTools.Locate(options.FfmpegDirectory) : null;
         var verify = new VerifyOptions(ffmpeg, options.VerifyPhotosByDecoding, options.DeepVerifyVideos);
@@ -42,15 +44,20 @@ public sealed class Planner
         }).ConfigureAwait(false);
 
         progress?.Report(new ProgressInfo("Planning", 0, infos.Count));
-        var plan = Plan(infos, options, ct);
+        if (ffmpeg is null)
+            skipped.AddRange(infos.Where(i => NeedsDeepCheck(i, options)).Select(i => new SkippedFile(i.Path, i.Type, SkipStep.DeepCheck, SkipReason.NeedsFfmpeg)));
+        var plan = Plan(infos, skipped, options, ct);
         progress?.Report(new ProgressInfo("Planned", plan.Items.Count, plan.Items.Count));
         return plan;
     }
 
     public SortPlan Replan(SortPlan plan, SortOptions options, CancellationToken ct) =>
-        Plan(plan.Items.Select(i => i.Media).ToList(), options, ct);
+        Plan(plan.Items.Select(i => i.Media).ToList(), plan.SkippedInScan, options, ct);
 
-    private SortPlan Plan(IReadOnlyCollection<MediaInfo> infos, SortOptions options, CancellationToken ct)
+    private static bool NeedsDeepCheck(MediaInfo info, SortOptions options) => info is { Error: null, Health.IsBroken: false }
+        && (info.Type.Kind == MediaKind.Photo && options.VerifyPhotosByDecoding || info.Type.Kind == MediaKind.Video && options.DeepVerifyVideos);
+
+    private SortPlan Plan(IReadOnlyCollection<MediaInfo> infos, IReadOnlyList<SkippedFile> skipped, SortOptions options, CancellationToken ct)
     {
         var target = Path.GetFullPath(options.TargetRoot);
         var existingBySize = IndexExisting(ArchiveRoots(options, target), ct);
@@ -71,7 +78,7 @@ public sealed class Planner
             items.Add(PlanOne(info, options, target, existingBySize, reserved, namer));
         }
 
-        return new SortPlan { Options = options, Items = items.OrderBy(i => i.Media.Path, StringComparer.OrdinalIgnoreCase).ToList() };
+        return new SortPlan { Options = options, Items = items.OrderBy(i => i.Media.Path, StringComparer.OrdinalIgnoreCase).ToList(), SkippedInScan = skipped };
     }
 
     internal static IEnumerable<string> ArchiveFolders(SortOptions options) =>
@@ -91,7 +98,7 @@ public sealed class Planner
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return info;
+            return info with { Skip = SkippedFile.From(info.Path, SkipStep.SetAside, ex, info.Type) };
         }
     }
 
@@ -113,7 +120,8 @@ public sealed class Planner
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new MediaInfo(path, size, FileType.Unknown, new ResolvedDate(DateTime.MinValue, DateSource.FileSystem, ""), HealthReport.Broken(ex.Message), ex.Message);
+            var skip = SkippedFile.From(path, SkipStep.Check, ex);
+            return new MediaInfo(path, size, FileType.Unknown, new ResolvedDate(DateTime.MinValue, DateSource.FileSystem, ""), HealthReport.Broken(skip.Explain()), skip.Explain()) { Skip = skip };
         }
     }
 
@@ -245,14 +253,8 @@ public sealed class Planner
         return candidate;
     }
 
-    internal static List<string> EnumerateSources(IEnumerable<string> sources, string[] excludedRoots, CancellationToken ct)
+    internal static List<string> EnumerateSources(IEnumerable<string> sources, string[] excludedRoots, CancellationToken ct, ICollection<SkippedFile>? skipped = null)
     {
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = true,
-            IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint
-        };
         var seen = new HashSet<string>(PathRules.Comparer);
         var result = new List<string>();
         foreach (var source in sources)
@@ -264,19 +266,19 @@ public sealed class Planner
                 continue;
             }
             if (!System.IO.Directory.Exists(root))
-                continue;
-            foreach (var file in System.IO.Directory.EnumerateFiles(root, "*", options))
             {
-                ct.ThrowIfCancellationRequested();
-                if (excludedRoots.Any(r => file.StartsWith(r, PathRules.Comparison)))
-                    continue;
-                if (Path.GetFileName(file) is "desktop.ini" or "Thumbs.db" or ".DS_Store")
-                    continue;
-                if (seen.Add(file))
-                    result.Add(file);
+                skipped?.Add(SkippedFile.Folder(root, SkipReason.Missing));
+                continue;
             }
+            foreach (var file in FolderReader.ReadTree([new DirectoryInfo(root)], skipped, IsWanted, ct))
+                if (seen.Add(file.FullName))
+                    result.Add(file.FullName);
         }
         return result;
+
+        bool IsWanted(FileSystemInfo entry) =>
+            !excludedRoots.Any(r => (entry is DirectoryInfo ? EnsureTrailingSeparator(entry.FullName) : entry.FullName).StartsWith(r, PathRules.Comparison))
+            && entry.Name is not ("desktop.ini" or "Thumbs.db" or ".DS_Store");
     }
 
     private static Dictionary<long, List<string>> IndexExisting(IEnumerable<string> roots, CancellationToken ct)

@@ -21,12 +21,12 @@ public partial class MainWindow : Window
     {
     }
 
-    public MainWindow(Func<IReadOnlyList<ImportDevice>> findDevices)
+    public MainWindow(Func<IReadOnlyList<ImportDevice>> findDevices, IReportDelivery? reportDelivery = null)
     {
         AvaloniaXamlLoader.Load(this);
         _logList = this.GetControl<ListBox>("LogList");
         var background = new BackgroundCommand(Environment.ProcessPath ?? "", Program.BackgroundRunArgument);
-        ViewModel = new MainViewModel(new WindowFolderAccess(this), InboxSchedules.ForThisSystem(background), findDevices);
+        ViewModel = new MainViewModel(new WindowFolderAccess(this), InboxSchedules.ForThisSystem(background), findDevices, reportDelivery ?? new WindowReportDelivery(this));
         DataContext = ViewModel;
         ViewModel.LogLines.CollectionChanged += ScrollToLastLogLine;
 

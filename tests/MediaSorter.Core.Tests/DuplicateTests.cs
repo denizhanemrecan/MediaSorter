@@ -90,7 +90,7 @@ public class DuplicateTests
         var moved = await DuplicateMover.MoveAsync(group.Moves.ToList(), temp.At("in"), null, CancellationToken.None);
 
         Assert.Equal(0, moved.Succeeded);
-        Assert.Single(moved.Errors);
+        Assert.Single(moved.Skipped);
         Assert.True(File.Exists(group.Extras[0].Path));
     }
 
@@ -128,7 +128,7 @@ public class DuplicateTests
         var result = await DuplicateDeleter.DeleteAsync(group.Moves.ToList(), kind, temp.At("in"), null, CancellationToken.None);
 
         Assert.Equal(0, result.Deleted);
-        Assert.Single(result.Errors);
+        Assert.Single(result.Skipped);
         Assert.Equal(group.Extras[0].Path, Assert.Single(PhotosIn(temp)));
     }
 

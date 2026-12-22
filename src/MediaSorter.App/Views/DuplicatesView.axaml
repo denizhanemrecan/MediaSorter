@@ -59,6 +59,8 @@
                 </StackPanel>
             </Border>
 
+            <views:SkipsCard DataContext="{Binding Skips}" IsVisible="{Binding HasAny}" Margin="0,12,0,0"/>
+
             <StackPanel IsVisible="{Binding HasSamePixels}">
                 <TextBlock Text="SAME PICTURE, DIFFERENT FILE INFO" Classes="header" Margin="4,26,0,6"/>
                 <TextBlock Text="The pixels are identical, but the files differ in date, location or other details. The one kept is the one with the most information; the others are ticked. Change the choice if you like." Classes="hint" FontSize="13" Margin="4,0,0,12"/>

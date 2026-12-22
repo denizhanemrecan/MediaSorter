@@ -52,7 +52,7 @@ public sealed partial class MainViewModel
         var n => $"{n:N0} photos and videos are fine and ready to sort by date."
     };
     public string ProblemText => ProblemCount == 0
-        ? "No problems found."
+        ? Skips.HasAny ? "No damaged files found, but some steps were skipped. The reasons are below." : "No problems found."
         : $"{ProblemCount:N0} need a look. Each group below says what is wrong and what can be done.";
     public string ExecuteLabel => IsImporting && ActionableCount == 0 ? "Nothing to import" : $"{Verb} {Count(ActionableCount, "file", "files")} to “{TargetName}”";
     public string DoneHeadline => $"Done. {Count(CompletedCount, "file", "files")} {(MovesFiles ? "moved" : "copied")}.";
@@ -78,7 +78,8 @@ public sealed partial class MainViewModel
                 r => r.Defect == Defect.HiddenJpeg || r.Item.Media.EmbeddedJpegs > 0) { FixLabel = "Pull out the photos", Fix = ExtractHiddenJpegsCommand },
             new("Empty or noise", "Only zeros or random data. There is nothing to save.", "MutedTone", r => r.Item.Category == PlanCategory.Junk),
             new("Duplicates", "Exact copies of another file. Only one is kept.", "MutedTone", r => r.Item.Action == PlanAction.SkipDuplicate),
-            new("Not media", "Not a photo or video, so it is left alone.", "MutedTone", r => r.Item.Action is PlanAction.SkipUnknown or PlanAction.SkipError)
+            new("Not media", "Not a photo or video, so it is left alone.", "MutedTone", r => r.Item is { Action: PlanAction.SkipUnknown, IsUnrecognisedMedia: false }),
+            new("Skipped", "Could not be read, or in a format MediaSorter doesn't know. The reasons are on the summary.", "Danger", IsSkipped) { IsProblem = false }
         ];
         Problems = Categories.Where(c => c.IsProblem).ToList();
         SelectedCategory = Categories[0];
@@ -135,12 +136,15 @@ public sealed partial class MainViewModel
         }, DispatcherPriority.Background);
     }
 
+    private static bool IsSkipped(PlanRow row) => row.Item.Action == PlanAction.SkipError || row.Item.IsUnrecognisedMedia;
+
     private bool IsVisible(PlanRow row) =>
         (SelectedCategory?.Matches(row) ?? true) && (string.IsNullOrWhiteSpace(Search) || row.Contains(Search.Trim()));
 
     public void AddSources(IEnumerable<string> paths)
     {
         EndImport();
+        Skips.Clear();
         AddNewSources(paths.Select(p => Directory.Exists(p) ? p : Path.GetDirectoryName(p)).OfType<string>().Where(Directory.Exists));
         if (!HasSources)
             return;
@@ -220,6 +224,7 @@ public sealed partial class MainViewModel
         Sources.Clear();
         Rows.Clear();
         _keptInGallery.Clear();
+        Skips.Clear();
         TargetRoot = "";
         Summary = "";
         IsDetailsOpen = false;

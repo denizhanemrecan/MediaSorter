@@ -93,5 +93,7 @@
             </ContentControl.DataTemplates>
         </ContentControl>
         <views:InboxPanel Grid.RowSpan="4" DataContext="{Binding Inbox}" IsVisible="{Binding IsOpen}"/>
+        <views:ReportPromptView Grid.RowSpan="4" DataContext="{Binding Skips}" IsVisible="{Binding IsReportOpen}"/>
+        <views:ReportPromptView Grid.RowSpan="4" DataContext="{Binding Inbox.Skips}" IsVisible="{Binding IsReportOpen}"/>
     </Grid>
 </Window>

@@ -88,6 +88,7 @@ public sealed partial class MainViewModel
         Sources.Clear();
         Rows.Clear();
         _keptInGallery.Clear();
+        Skips.Clear();
         ImportDevice = device;
         TargetRoot = targetRoot;
         if (Importer.Refusal(device.Root, BuildOptions()) is { } refusal)

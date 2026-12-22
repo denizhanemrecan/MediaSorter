@@ -1,3 +1,5 @@
+using MediaSorter.Core.Skips;
+
 namespace MediaSorter.Core.Import;
 
 public sealed record ImportDevice(string Root, string Name)
@@ -39,24 +41,11 @@ public sealed record ImportDevice(string Root, string Name)
         return found;
     }
 
-    public IEnumerable<FileInfo> EnumerateFiles(CancellationToken ct)
-    {
-        var pending = new Stack<DirectoryInfo>(StartFolders());
-        var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint };
-        while (pending.TryPop(out var folder))
-        {
-            foreach (var entry in folder.EnumerateFileSystemInfos("*", options))
-            {
-                ct.ThrowIfCancellationRequested();
-                if (entry.Name.StartsWith('.'))
-                    continue;
-                if (entry is DirectoryInfo sub)
-                    pending.Push(sub);
-                else if (entry is FileInfo file && !CompanionExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase))
-                    yield return file;
-            }
-        }
-    }
+    public IEnumerable<FileInfo> EnumerateFiles(CancellationToken ct, ICollection<SkippedFile>? skipped = null) =>
+        FolderReader.ReadTree(StartFolders(), skipped, e => !e.Name.StartsWith('.') && !IsCompanion(e), ct);
+
+    private static bool IsCompanion(FileSystemInfo entry) =>
+        entry is FileInfo && CompanionExtensions.Contains(entry.Extension, StringComparer.OrdinalIgnoreCase);
 
     internal static bool CanBeCard(string root, DriveType type) => OperatingSystem.IsWindows()
         ? type == DriveType.Removable

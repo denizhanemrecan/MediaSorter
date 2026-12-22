@@ -35,8 +35,9 @@ public sealed partial class InboxViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SortNowCommand), nameof(UndoCommand), nameof(BrowseInboxCommand), nameof(BrowseTargetCommand))]
     private bool _isWorking;
 
-    public InboxViewModel(IInboxSchedule schedule, IFolderAccess folders)
+    public InboxViewModel(IInboxSchedule schedule, IFolderAccess folders, SkipsViewModel skips)
     {
+        Skips = skips;
         _schedule = schedule;
         _folders = folders;
         var settings = InboxSettings.Load();
@@ -45,6 +46,7 @@ public sealed partial class InboxViewModel : ObservableObject
         _isEnabled = settings.Enabled;
     }
 
+    public SkipsViewModel Skips { get; }
     public bool HasFolders => Inbox.Length > 0 && TargetRoot.Length > 0;
     public string ToggleHint => $"Looks every {_schedule.Interval.TotalMinutes:0} minutes, then closes.{(_schedule.PausesOnBattery ? " Pauses on battery." : "")}";
     public string Preview => Path.Combine(TargetRoot, GalleryFolderName, "Photos", "2026", "12 December");
@@ -108,7 +110,8 @@ public sealed partial class InboxViewModel : ObservableObject
         }
         var result = await Task.Run(() => Executor.UndoAsync(journal, progress: null, CancellationToken.None));
         Message = $"{result.Succeeded:N0} files put back in the inbox. They will stay there."
-                  + (result.Failed > 0 ? $"\n{result.Failed:N0} could not be put back: {result.Errors[0]}" : "");
+                  + (result.Failed > 0 ? $"\n{result.Failed:N0} could not be put back, reasons below." : "");
+        Skips.Show(SkipSource.Working, result.Skipped);
     });
 
     [RelayCommand(CanExecute = nameof(HasTarget))]
@@ -195,7 +198,7 @@ public sealed partial class InboxViewModel : ObservableObject
         if (result.Damaged > 0) parts.Add($"{result.Damaged:N0} look damaged and wait a day in the inbox");
         if (result.Waiting > 0) parts.Add($"{result.Waiting:N0} still arriving");
         if (result.LeftAlone > 0) parts.Add($"{result.LeftAlone:N0} left alone");
-        if (result.Errors is { Count: > 0 } errors) parts.Add($"{errors.Count:N0} could not be moved yet: {errors[0]}");
+        Skips.Show(SkipSource.Working, result.Skipped ?? []);
         Message = $"Last look {report.At:d MMM HH:mm}\n" + string.Join("\n", parts);
     }
 

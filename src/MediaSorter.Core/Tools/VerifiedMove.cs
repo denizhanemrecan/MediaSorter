@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using MediaSorter.Core.Skips;
 
 namespace MediaSorter.Core.Tools;
 
@@ -45,7 +46,7 @@ public static class VerifiedMove
                 {
                     var readBack = await SHA256.HashDataAsync(copy, ct).ConfigureAwait(false);
                     if (!written.AsSpan().SequenceEqual(readBack))
-                        throw new IOException("the copy does not match the original; the original was kept");
+                        throw new SkipException(SkipReason.CopyDiffers);
                 }
                 File.SetCreationTimeUtc(partial, File.GetCreationTimeUtc(source));
                 File.SetLastWriteTimeUtc(partial, File.GetLastWriteTimeUtc(source));

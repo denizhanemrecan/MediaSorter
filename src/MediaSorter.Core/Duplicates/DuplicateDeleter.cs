@@ -1,9 +1,10 @@
 using MediaSorter.Core.Planning;
+using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Duplicates;
 
-public sealed record DeletionResult(int Deleted, long FreedBytes, IReadOnlyList<string> Errors);
+public sealed record DeletionResult(int Deleted, long FreedBytes, IReadOnlyList<SkippedFile> Skipped);
 
 public static class DuplicateDeleter
 {
@@ -16,7 +17,7 @@ public static class DuplicateDeleter
 
         int deleted = 0;
         long freed = 0;
-        var errors = new List<string>();
+        var skipped = new List<SkippedFile>();
         for (int i = 0; i < extras.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -30,17 +31,17 @@ public static class DuplicateDeleter
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                errors.Add($"{file.Path}: not deleted, {ex.Message}");
+                skipped.Add(SkippedFile.From(file.Path, SkipStep.Delete, ex, file.Type));
             }
         }
         progress?.Report(new ProgressInfo("Done", extras.Count, extras.Count));
-        return new DeletionResult(deleted, freed, errors);
+        return new DeletionResult(deleted, freed, skipped);
     }
 
     private static async Task DeleteWhileKeptIsIntactAsync(DuplicateFile file, DuplicateFile kept, bool mustBeIdentical, CancellationToken ct)
     {
         if (!file.IsUnchanged() || !kept.IsUnchanged())
-            throw new IOException(DuplicateMover.ChangedSinceScan);
+            throw new SkipException(SkipReason.Changed);
 
         var doomed = $"{file.Path}.{Guid.NewGuid():N}.deleting";
         File.Move(file.Path, doomed);
@@ -50,11 +51,11 @@ public static class DuplicateDeleter
             await using (var keptStream = OpenRead(kept.Path))
             {
                 if (keptStream.Length != kept.Size)
-                    throw new IOException(DuplicateMover.ChangedSinceScan);
+                    throw new SkipException(SkipReason.Changed);
                 if (!mustBeIdentical)
                     await keptStream.CopyToAsync(Stream.Null, BufferSize, ct).ConfigureAwait(false);
                 else if (!await HasSameContentAsync(keptStream, doomed, ct).ConfigureAwait(false))
-                    throw new IOException("it is no longer identical to the kept copy; scan again");
+                    throw new SkipException(SkipReason.NotIdentical);
                 File.Delete(doomed);
             }
             deleted = true;

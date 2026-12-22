@@ -7,6 +7,7 @@ using MediaSorter.Core.Inbox;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Recovery;
 using MediaSorter.Core.Semantic;
+using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
 
 using var cts = new CancellationTokenSource();
@@ -91,6 +92,7 @@ static int Usage()
           --no-photo-verify  skip full decode of photos (faster, misses corrupt image data)
           --set-aside <k>    keep these out of Gallery, in "Set aside": all, or a list of
                              screenshot,whatsapp,blurry (blurry is a guess)
+          --report           also print a report of skipped formats without names or folders, to submit yourself
           --ffmpeg <dir>     directory containing ffmpeg/ffprobe
         """);
     return 1;
@@ -150,13 +152,13 @@ static async Task<int> Sort(string[] args, bool execute, CancellationToken ct)
                       $"noise {plan.Count(Defect.Noise)}, hidden JPEGs {plan.Count(Defect.HiddenJpeg)}, " +
                       $"{plan.ActionableBytes / 1024.0 / 1024.0:N1} MB to {(options.Move ? "move" : "copy")}");
 
+    PrintSkipped(plan.Skipped, a);
     if (!execute)
         return 0;
 
     var result = await Executor.ExecuteAsync(plan, progress, ct);
     progress.Finish();
-    foreach (var error in result.Errors)
-        Console.Error.WriteLine(error);
+    PrintSkipped(result.Skipped, a);
     Console.WriteLine($"done: {result.Succeeded} ok, {result.Failed} failed. journal: {result.JournalPath}");
     return result.Failed == 0 ? 0 : 3;
 }
@@ -181,13 +183,13 @@ static async Task<int> Import(string[] args, CancellationToken ct)
         Console.WriteLine($"{Path.GetFileName(item.SourcePath)} -> {Path.GetRelativePath(options.TargetRoot, item.Destination!)}");
     Console.WriteLine($"found {scan.Found}, new {scan.Plan.Items.Count(i => i.IsActionable)}, already there {scan.InGallery}, removed earlier {scan.RemovedEarlier}, " +
                       $"{scan.Plan.ActionableBytes / 1024.0 / 1024.0:N1} MB to copy");
+    PrintSkipped(scan.Plan.Skipped, a);
     if (a.Has("--dry-run") || !scan.Plan.Items.Any(i => i.IsActionable))
         return 0;
 
     var result = await Importer.RunAsync(scan.Plan, progress, ct);
     progress.Finish();
-    foreach (var error in result.Errors)
-        Console.Error.WriteLine(error);
+    PrintSkipped(result.Skipped, a);
     Console.WriteLine($"done: {result.Succeeded} ok, {result.Failed} failed. journal: {result.JournalPath}");
     return result.Failed == 0 ? 0 : 3;
 }
@@ -269,8 +271,7 @@ static async Task<int> Duplicates(string[] args, CancellationToken ct)
         return 0;
     var result = await DuplicateMover.MoveAsync(report.Exact.SelectMany(g => g.Moves).ToList(), options.TargetRoot, progress, ct);
     progress.Finish();
-    foreach (var error in result.Errors)
-        Console.Error.WriteLine(error);
+    PrintSkipped(result.Skipped, a);
     Console.WriteLine($"moved: {result.Succeeded} ok, {result.Failed} failed. journal: {result.JournalPath}");
     return result.Failed == 0 ? 0 : 3;
 
@@ -289,12 +290,27 @@ static async Task<int> Inbox(string[] args, CancellationToken ct)
     var progress = new ConsoleProgress();
     var result = await InboxSorter.RunAsync(new InboxJob(a.Required("--inbox"), a.Required("--target")), InboxSorter.InteractiveSettle, waitForSettle: true, maxParallelism: 2, progress, ct);
     progress.Finish();
-    foreach (var error in result.Errors ?? [])
-        Console.Error.WriteLine(error);
+    PrintSkipped(result.Skipped ?? [], a);
     if (result.Problem is not null)
         throw new ArgumentException(result.Problem);
     Console.WriteLine($"gallery {result.Sorted}, duplicates {result.Duplicates}, broken {result.Broken}, still arriving {result.Waiting}, damaged and waiting {result.Damaged}, left alone {result.LeftAlone}");
-    return result.Errors is { Count: > 0 } ? 3 : 0;
+    return result.Skipped is { Count: > 0 } ? 3 : 0;
+}
+
+static void PrintSkipped(IEnumerable<SkippedFile> skipped, Args a)
+{
+    var files = skipped.ToList();
+    foreach (var group in SkipGroup.Of(files))
+    {
+        Console.Error.WriteLine($"skipped: {group.Explain()} ({group.Formats})");
+        foreach (var file in group.Files.Where(f => f.Reason != SkipReason.NeedsFfmpeg))
+            Console.Error.WriteLine($"  {file.Path}{(file.Detail is null ? "" : $" [{file.Detail}]")}");
+    }
+    if (!a.Has("--report") || !SkipReport.IsUseful(files))
+        return;
+    var report = SkipReport.Create(files);
+    Console.WriteLine($"report, not sent. Submit it yourself, it will be public: {report.IssuePage}");
+    Console.WriteLine($"{report.Title}{Environment.NewLine}{report.Body}");
 }
 
 static async Task<int> Undo(string[] args, CancellationToken ct)
@@ -305,8 +321,7 @@ static async Task<int> Undo(string[] args, CancellationToken ct)
     var progress = new ConsoleProgress();
     var result = await Executor.UndoAsync(journal, progress, ct);
     progress.Finish();
-    foreach (var error in result.Errors)
-        Console.Error.WriteLine(error);
+    PrintSkipped(result.Skipped, a);
     Console.WriteLine($"undone: {result.Succeeded}, failed: {result.Failed}");
     return result.Failed == 0 ? 0 : 3;
 }
@@ -458,7 +473,7 @@ sealed class Args
     private readonly List<(string Key, string? Value)> _named = [];
     public List<string> Positional { get; } = [];
 
-    private static readonly HashSet<string> Switches = ["--move", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--no-video-verify", "--no-photo-verify", "--no-similar", "--inbox-run", "--json", "--dry-run", "--include-removed", "--no-time"];
+    private static readonly HashSet<string> Switches = ["--move", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--no-video-verify", "--no-photo-verify", "--no-similar", "--inbox-run", "--json", "--dry-run", "--include-removed", "--no-time", "--report"];
 
     public Args(string[] args)
     {

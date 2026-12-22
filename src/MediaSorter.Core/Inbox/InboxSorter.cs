@@ -1,10 +1,12 @@
+using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Planning;
+using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Inbox;
 
 public sealed record InboxResult(int Sorted = 0, int Duplicates = 0, int Broken = 0, int Waiting = 0, int Damaged = 0, int LeftAlone = 0,
-    IReadOnlyList<string>? Errors = null, string? Problem = null)
+    IReadOnlyList<SkippedFile>? Skipped = null, string? Problem = null)
 {
     public int Moved => Sorted + Duplicates + Broken;
 }
@@ -38,11 +40,13 @@ public static class InboxSorter
 
         progress?.Report(new ProgressInfo("Scanning", 0, 0));
         var before = InboxState.Load(stateDirectory);
-        var entries = Observe(job.Inbox, before, ct);
+        var skipped = new List<SkippedFile>();
+        var entries = Observe(job.Inbox, before, skipped, ct);
         if (waitForSettle && entries.Values.Any(e => e.Hold == InboxHold.Arriving && !IsOlderThan(e, settle)))
         {
             await Task.Delay(settle, ct).ConfigureAwait(false);
-            entries = Observe(job.Inbox, entries, ct);
+            skipped.Clear();
+            entries = Observe(job.Inbox, entries, skipped, ct);
         }
 
         var ready = entries
@@ -71,13 +75,18 @@ public static class InboxSorter
 
         return outcome with
         {
+            Skipped = [.. outcome.Skipped ?? [], .. skipped, .. entries.Where(e => e.Value.Hold == InboxHold.NotMedia).Select(e => Unrecognised(e.Key)).OfType<SkippedFile>()],
             Waiting = entries.Values.Count(e => e.Hold == InboxHold.Arriving),
             Damaged = entries.Values.Count(e => e.Hold == InboxHold.Damaged),
             LeftAlone = entries.Values.Count(e => e.Hold is InboxHold.NotMedia or InboxHold.Undone)
         };
     }
 
-    public static int CountFiles(string inbox, CancellationToken ct) => Enumerate(inbox, ct).Count();
+    public static int CountFiles(string inbox, CancellationToken ct) => Enumerate(inbox, null, ct).Count();
+
+    private static SkippedFile? Unrecognised(string path) => MediaNames.LooksLikeMedia(path)
+        ? new SkippedFile(path, FileType.Unknown, SkipStep.Check, SkipReason.UnknownFormat)
+        : null;
 
     private static async Task<InboxResult> SortAsync(string target, string stateDirectory, List<string> ready, Dictionary<string, InboxEntry> entries,
         int maxParallelism, IProgress<ProgressInfo>? progress, CancellationToken ct)
@@ -96,7 +105,7 @@ public static class InboxSorter
 
         var moves = new List<PendingMove>();
         var kinds = new Dictionary<string, PlanItem>(PathRules.Comparer);
-        var errors = new List<string>();
+        var skipped = new List<SkippedFile>();
         foreach (var item in plan.Items)
         {
             var path = item.SourcePath;
@@ -105,7 +114,7 @@ public static class InboxSorter
             switch (item.Action)
             {
                 case PlanAction.SkipError:
-                    errors.Add($"{path}: {item.Note}");
+                    skipped.Add(item.Skip!);
                     continue;
                 case PlanAction.SkipUnknown:
                     entries[path] = entry with { Hold = InboxHold.NotMedia, SinceUtc = DateTime.UtcNow };
@@ -118,55 +127,47 @@ public static class InboxSorter
                 ? Path.Combine(target, Planner.DuplicatesFolder, Path.GetFileName(path))
                 : item.Destination!;
             kinds[path] = item;
-            moves.Add(new PendingMove(path, destination, () => IsUnchanged(path, entry) && IsReleased(path) ? null : "it changed while it was being checked; it will be tried again"));
+            moves.Add(new PendingMove(path, destination, SkipStep.Move, () => IsUnchanged(path, entry) && IsReleased(path) ? null : SkipReason.Changed));
         }
         if (moves.Count == 0)
-            return new InboxResult(Errors: errors);
+            return new InboxResult(Skipped: skipped);
 
         var result = await Executor.MoveJournaledAsync(moves, target, Executor.InboxJournal, "Moving", progress, ct, staging).ConfigureAwait(false);
-        errors.AddRange(result.Errors);
+        skipped.AddRange(result.Skipped);
 
         var moved = kinds.Where(k => !File.Exists(k.Key)).Select(k => k.Value).ToList();
         foreach (var item in moved)
             entries.Remove(item.SourcePath);
         int duplicates = moved.Count(i => i.Action == PlanAction.SkipDuplicate);
         int sorted = moved.Count(i => i.IsActionable && i.Category == PlanCategory.Gallery);
-        return new InboxResult(sorted, duplicates, moved.Count - sorted - duplicates, Errors: errors);
+        return new InboxResult(sorted, duplicates, moved.Count - sorted - duplicates, Skipped: skipped);
     }
 
-    private static Dictionary<string, InboxEntry> Observe(string inbox, Dictionary<string, InboxEntry> known, CancellationToken ct)
+    private static Dictionary<string, InboxEntry> Observe(string inbox, Dictionary<string, InboxEntry> known, ICollection<SkippedFile> skipped, CancellationToken ct)
     {
         var entries = new Dictionary<string, InboxEntry>(PathRules.Comparer);
-        foreach (var file in Enumerate(inbox, ct))
+        foreach (var file in Enumerate(inbox, skipped, ct))
             entries[file.FullName] = known.TryGetValue(file.FullName, out var old) && old.Size == file.Length && old.ModifiedUtc == file.LastWriteTimeUtc
                 ? old
                 : new InboxEntry(file.Length, file.LastWriteTimeUtc, DateTime.UtcNow, InboxHold.Arriving);
         return entries;
     }
 
-    private static IEnumerable<FileInfo> Enumerate(string inbox, CancellationToken ct)
+    private static IEnumerable<FileInfo> Enumerate(string inbox, ICollection<SkippedFile>? skipped, CancellationToken ct) =>
+        FolderReader.ReadTree([new DirectoryInfo(Path.GetFullPath(inbox))], skipped, IsWanted, ct).Where(f => !IsOnlineOnly(f, skipped));
+
+    private static bool IsOnlineOnly(FileInfo file, ICollection<SkippedFile>? skipped)
     {
-        var pending = new Stack<DirectoryInfo>([new DirectoryInfo(Path.GetFullPath(inbox))]);
-        var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System | FileAttributes.Hidden };
-        while (pending.TryPop(out var directory))
-        {
-            foreach (var entry in directory.EnumerateFileSystemInfos("*", options))
-            {
-                ct.ThrowIfCancellationRequested();
-                if (entry.Name.StartsWith('.') || (entry.Attributes & OnlineOnly) != 0)
-                    continue;
-                if (entry is DirectoryInfo sub)
-                {
-                    if ((sub.Attributes & FileAttributes.ReparsePoint) == 0)
-                        pending.Push(sub);
-                }
-                else if (entry is FileInfo { LinkTarget: null } file && !entry.Name.StartsWith('~') && !PartialExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase))
-                {
-                    yield return file;
-                }
-            }
-        }
+        if ((file.Attributes & OnlineOnly) == 0)
+            return false;
+        if (MediaNames.LooksLikeMedia(file.FullName))
+            skipped?.Add(new SkippedFile(file.FullName, FileType.Unknown, SkipStep.Check, SkipReason.OnlineOnly));
+        return true;
     }
+
+    private static bool IsWanted(FileSystemInfo entry) =>
+        !entry.Name.StartsWith('.') && (entry.Attributes & FileAttributes.Hidden) == 0
+        && (entry is not FileInfo || !entry.Name.StartsWith('~') && !PartialExtensions.Contains(entry.Extension, StringComparer.OrdinalIgnoreCase));
 
     private static bool IsOlderThan(InboxEntry entry, TimeSpan age) => DateTime.UtcNow - entry.SinceUtc >= age;
 

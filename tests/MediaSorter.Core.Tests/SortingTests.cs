@@ -123,6 +123,6 @@ public class SortingTests
     private static async Task SortAsync(TempFolder temp)
     {
         var result = await Executor.ExecuteAsync(await PlanAsync(temp), null, CancellationToken.None);
-        Assert.Empty(result.Errors);
+        Assert.Empty(result.Skipped);
     }
 }

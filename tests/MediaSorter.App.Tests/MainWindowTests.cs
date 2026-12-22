@@ -247,6 +247,67 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
         Assert.Empty(HeadlessApp.BindingProblems);
     });
 
+    [Fact]
+    public Task Skipped_files_show_their_reason_and_a_report_that_can_be_turned_off() => app.RunAsync(async () =>
+    {
+        using var temp = new TempFolder();
+        temp.Write("Private trip/first.jpg", SampleMedia.Jpeg(new DateTime(2020, 9, 8, 10, 0, 0)));
+        temp.Write("Private trip/beach.jxl", "not known here"u8.ToArray());
+        temp.Write("Private trip/sunset.insv", "not known either"u8.ToArray());
+        var delivery = new RecordingDelivery();
+        HeadlessApp.BindingProblems.Clear();
+        var window = new MainWindow(() => [], delivery);
+        window.Show();
+        var model = window.ViewModel;
+        model.VerifyPhotos = false;
+        model.AddSources([temp.At("Private trip")]);
+        await HeadlessApp.WaitUntilAsync(() => model.Screen == AppScreen.Review && !model.IsBusy, "the review");
+        Assert.Equal(2, model.Skips.Files.Count);
+        model.Skips.ToggleCommand.Execute(null);
+        await HeadlessApp.CaptureAsync(window, "skipped");
+
+        model.Skips.OpenReportCommand.Execute(null);
+        await HeadlessApp.CaptureAsync(window, "skipped-report");
+        Assert.Empty(delivery.Pages);
+        await model.Skips.ContinueOnGitHubCommand.ExecuteAsync(null);
+        await model.Skips.CopyReportCommand.ExecuteAsync(null);
+        var sent = Uri.UnescapeDataString(Assert.Single(delivery.Pages).AbsoluteUri) + Assert.Single(delivery.Copies);
+        Assert.Contains(".jxl", sent);
+        Assert.DoesNotContain("beach", sent);
+        Assert.DoesNotContain("Private", sent);
+        model.Skips.CloseReportCommand.Execute(null);
+
+        await model.SortCommand.ExecuteAsync(null);
+        await HeadlessApp.CaptureAsync(window, "skipped-done");
+        model.OpenSettingsCommand.Execute(null);
+        await HeadlessApp.CaptureAsync(window, "skipped-settings");
+        window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "ReportToggle").IsChecked = false;
+        Assert.False(model.Skips.CanReport);
+        Assert.True(model.Skips.HasAny);
+        Assert.False(new ReportChoice().OffersReports);
+        model.ReportChoice.OffersReports = true;
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
+    private sealed class RecordingDelivery : IReportDelivery
+    {
+        public List<Uri> Pages { get; } = [];
+        public List<string> Copies { get; } = [];
+
+        public Task<bool> OpenPageAsync(Uri page)
+        {
+            Pages.Add(page);
+            return Task.FromResult(true);
+        }
+
+        public Task CopyAsync(string text)
+        {
+            Copies.Add(text);
+            return Task.CompletedTask;
+        }
+    }
+
     private static MainWindow Show(params ImportDevice[] devices)
     {
         HeadlessApp.BindingProblems.Clear();

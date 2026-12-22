@@ -1,0 +1,44 @@
+<UserControl x:Class="MediaSorter.App.Views.SkipsCard"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MediaSorter.App"
+             x:DataType="app:SkipsViewModel">
+    <Border Classes="card" Padding="20,14">
+        <StackPanel>
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Button x:Name="ToggleReasons" Content="{Binding ToggleLabel}" Classes="subtle link" Margin="0,0,8,0" Command="{Binding ToggleCommand}"/>
+                    <Button x:Name="ReportSkips" Content="Report…" Margin="0" Command="{Binding OpenReportCommand}" IsVisible="{Binding CanReport}"
+                            ToolTip.Tip="Tell the developer which formats were skipped. You see the text first."/>
+                </StackPanel>
+                <Ellipse Width="10" Height="10" Fill="{StaticResource MutedTone}" VerticalAlignment="Top" Margin="0,6,14,0"/>
+                <StackPanel>
+                    <TextBlock Text="{Binding Headline}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="Each one is listed with its reason." Classes="hint" FontSize="13"/>
+                </StackPanel>
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding Groups}" IsVisible="{Binding IsExpanded}" Margin="24,10,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="app:SkipGroupView">
+                        <StackPanel Margin="0,0,0,12">
+                            <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Formats}" Classes="hint"/>
+                            <ScrollViewer MaxHeight="130" Margin="0,4,0,0">
+                                <StackPanel>
+                                    <ItemsControl ItemsSource="{Binding Files}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <TextBlock Text="{Binding}" ToolTip.Tip="{Binding}" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="PathSegmentEllipsis"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding MoreFiles}" Classes="hint" IsVisible="{Binding MoreFiles, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

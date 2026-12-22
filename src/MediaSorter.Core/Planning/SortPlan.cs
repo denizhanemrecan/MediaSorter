@@ -1,4 +1,5 @@
 using MediaSorter.Core.Analysis;
+using MediaSorter.Core.Skips;
 
 namespace MediaSorter.Core.Planning;
 
@@ -23,12 +24,20 @@ public enum PlanCategory
 }
 
 public sealed record MediaInfo(string Path, long Size, FileType Type, ResolvedDate Date, HealthReport Health, string? Error = null,
-    Defect Defect = Defect.None, int EmbeddedJpegs = 0, ClutterKind Clutter = ClutterKind.None);
+    Defect Defect = Defect.None, int EmbeddedJpegs = 0, ClutterKind Clutter = ClutterKind.None)
+{
+    public SkippedFile? Skip { get; init; }
+}
 
 public sealed record PlanItem(MediaInfo Media, PlanAction Action, PlanCategory Category, string? Destination, string Note)
 {
     public bool IsActionable => Action is PlanAction.Copy or PlanAction.Move;
     public string SourcePath => Media.Path;
+    public bool IsUnrecognisedMedia => Action == PlanAction.SkipUnknown && MediaNames.LooksLikeMedia(SourcePath);
+
+    public SkippedFile? Skip => IsUnrecognisedMedia
+        ? new SkippedFile(SourcePath, FileType.Unknown, SkipStep.Check, SkipReason.UnknownFormat)
+        : Media.Skip;
 }
 
 public sealed class SortPlan
@@ -36,6 +45,9 @@ public sealed class SortPlan
     public required SortOptions Options { get; init; }
     public required IReadOnlyList<PlanItem> Items { get; init; }
 
+    public IReadOnlyList<SkippedFile> SkippedInScan { get; init; } = [];
+
+    public IEnumerable<SkippedFile> Skipped => Items.Select(i => i.Skip).OfType<SkippedFile>().Concat(SkippedInScan);
     public int Count(PlanCategory category) => Items.Count(i => i.IsActionable && i.Category == category);
     public int Count(PlanAction action) => Items.Count(i => i.Action == action);
     public long ActionableBytes => Items.Where(i => i.IsActionable).Sum(i => i.Media.Size);

@@ -155,7 +155,7 @@ public class DateNameTests
     private static async Task<ExecutionResult> SortAsync(TempFolder temp, FileNaming naming, bool move = false)
     {
         var result = await Executor.ExecuteAsync(await PlanAsync(temp, naming, move: move), null, CancellationToken.None);
-        Assert.Empty(result.Errors);
+        Assert.Empty(result.Skipped);
         return result;
     }
 

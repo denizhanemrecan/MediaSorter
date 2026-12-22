@@ -1,4 +1,5 @@
 using MediaSorter.Core.Planning;
+using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Import;
@@ -35,7 +36,8 @@ public static class Importer
         progress?.Report(new ProgressInfo("Scanning", 0, 0));
         var archive = ArchiveIndex.Load(options, ct);
         var history = ImportHistory.Load(options.TargetRoot);
-        var files = options.Sources.SelectMany(s => ImportDevice.At(s).EnumerateFiles(ct)).DistinctBy(f => f.FullName, PathRules.Comparer).ToList();
+        var skipped = new List<SkippedFile>();
+        var files = options.Sources.SelectMany(s => ImportDevice.At(s).EnumerateFiles(ct, skipped)).DistinctBy(f => f.FullName, PathRules.Comparer).ToList();
 
         var standings = new List<(FileInfo File, Standing Standing)>(files.Count);
         var recognised = new List<ImportRecord>();
@@ -63,7 +65,8 @@ public static class Importer
             .Select(s => s.File.FullName)
             .ToList();
         var plan = await planner.BuildAsync(CopyOnly(options) with { Sources = wanted }, progress, ct).ConfigureAwait(false);
-        return new ImportScan(plan, files.Count, standings.Count(s => s.Standing == Standing.InGallery), standings.Count(s => s.Standing == Standing.RemovedEarlier));
+        var complete = new SortPlan { Options = plan.Options, Items = plan.Items, SkippedInScan = [.. plan.SkippedInScan, .. skipped] };
+        return new ImportScan(complete, files.Count, standings.Count(s => s.Standing == Standing.InGallery), standings.Count(s => s.Standing == Standing.RemovedEarlier));
     }
 
     public static async Task<ExecutionResult> RunAsync(SortPlan plan, IProgress<ProgressInfo>? progress, CancellationToken ct)

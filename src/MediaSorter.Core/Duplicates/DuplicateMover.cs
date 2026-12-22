@@ -1,12 +1,11 @@
 using MediaSorter.Core.Planning;
+using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Duplicates;
 
 public static class DuplicateMover
 {
-    internal const string ChangedSinceScan = "it or the kept copy changed since the scan; scan again";
-
     public static async Task<ExecutionResult> MoveAsync(IReadOnlyList<DuplicateMove> moves, string targetRoot, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
         RequireSeparateKeepers(moves);
@@ -15,7 +14,8 @@ public static class DuplicateMover
         var pending = moves.Select(m => new PendingMove(
             m.File.Path,
             Path.Combine(folder, Path.GetRelativePath(m.File.Root, m.File.Path)),
-            () => m.File.IsUnchanged() && m.Kept.IsUnchanged() ? null : ChangedSinceScan)).ToList();
+            SkipStep.Move,
+            () => m.File.IsUnchanged() && m.Kept.IsUnchanged() ? null : SkipReason.Changed)).ToList();
         return await Executor.MoveJournaledAsync(pending, targetRoot, "duplicates", "Moving", progress, ct).ConfigureAwait(false);
     }
 

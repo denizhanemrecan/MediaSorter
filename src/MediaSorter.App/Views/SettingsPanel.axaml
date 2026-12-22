@@ -119,6 +119,13 @@
                                 <TextBlock Text="Recovery loses orientation; phone clips usually need 90°." Classes="hint"/>
                             </StackPanel>
                         </DockPanel>
+                        <TextBlock Text="SKIPPED FILES" Classes="header"/>
+                        <CheckBox x:Name="ReportToggle" IsChecked="{Binding ReportChoice.OffersReports}">
+                            <StackPanel>
+                                <TextBlock Text="Offer to report skipped files" Classes="optionTitle"/>
+                                <TextBlock Text="Shows a Report button next to the reasons. Nothing is sent unless you do it yourself." Classes="hint"/>
+                            </StackPanel>
+                        </CheckBox>
                         <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
                             <Panel Width="8" Height="8" VerticalAlignment="Center">
                                 <Ellipse Fill="{StaticResource Good}" IsVisible="{Binding HasFfmpeg}"/>

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using Avalonia.Collections;
 using Avalonia.Threading;
@@ -8,6 +9,7 @@ using MediaSorter.Core.Import;
 using MediaSorter.Core.Inbox;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Recovery;
+using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
 
 namespace MediaSorter.App;
@@ -39,11 +41,12 @@ public sealed partial class MainViewModel : ObservableObject
     private CancellationTokenSource? _cts;
     private SortPlan? _plan;
 
-    public MainViewModel(IFolderAccess folders, IInboxSchedule schedule, Func<IReadOnlyList<ImportDevice>> findDevices)
+    public MainViewModel(IFolderAccess folders, IInboxSchedule schedule, Func<IReadOnlyList<ImportDevice>> findDevices, IReportDelivery reportDelivery)
     {
+        Skips = new SkipsViewModel(reportDelivery, ReportChoice);
         _findDevices = findDevices;
         _folders = folders;
-        Inbox = new InboxViewModel(schedule, folders);
+        Inbox = new InboxViewModel(schedule, folders, new SkipsViewModel(reportDelivery, ReportChoice));
         RowsView = new DataGridCollectionView(Rows) { Filter = o => o is PlanRow row && IsVisible(row) };
         WireFlow();
         Ffmpeg = FfmpegTools.Locate();
@@ -53,6 +56,8 @@ public sealed partial class MainViewModel : ObservableObject
             : $"ffmpeg: {Ffmpeg.Ffmpeg}");
     }
 
+    public ReportChoice ReportChoice { get; } = new();
+    public SkipsViewModel Skips { get; }
     public FfmpegTools? Ffmpeg { get; }
     public ObservableCollection<string> Sources { get; } = [];
     public ObservableCollection<PlanRow> Rows { get; } = [];
@@ -184,6 +189,7 @@ public sealed partial class MainViewModel : ObservableObject
             Rows.Add(new PlanRow(item, options.TargetRoot, _thumbnails) { IsKept = _keptInGallery.Contains(item.SourcePath) });
         _planner = planner;
         _plan = plan;
+        Skips.Show(SkipSource.Checking, plan.Skipped);
         PlanReady = plan.Items.Any(i => i.IsActionable);
 
         Summary = $"{plan.Count(PlanCategory.Gallery)} to gallery  ·  {plan.Count(PlanCategory.SetAside)} set aside  ·  {plan.Count(PlanCategory.Broken)} broken  ·  " +
@@ -202,10 +208,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var progress = ProgressReporter();
         var result = await RunPlanAsync(_plan!, progress, ct);
-        foreach (var error in result.Errors)
-            Log(error);
         Log($"Done: {result.Succeeded} ok, {result.Failed} failed. Undo journal: {result.JournalPath}");
         CompletedCount = result.Succeeded;
+        LogSkipped(SkipSource.Working, result.Skipped);
         Status = $"Done: {result.Succeeded} files {(MovesFiles ? "moved" : "copied")}.";
         PlanReady = false;
     });
@@ -223,8 +228,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         var progress = ProgressReporter();
         var result = await Task.Run(() => Executor.UndoAsync(journal, progress, ct), ct);
-        foreach (var error in result.Errors)
-            Log(error);
+        LogSkipped(SkipSource.Working, result.Skipped);
         Log($"Undo: {result.Succeeded} reverted, {result.Failed} failed ({Path.GetFileName(journal)}).");
         InvalidatePlan();
     });
@@ -239,19 +243,34 @@ public sealed partial class MainViewModel : ObservableObject
         var photos = targets.Where(r => r.Item.Media.Type.Kind == MediaKind.Photo).ToList();
         var videos = targets.Where(r => r.Item.Media.Type.Kind == MediaKind.Video).ToList();
         int done = 0, salvaged = 0;
+        var skipped = new ConcurrentBag<SkippedFile>();
 
         void Finished(PlanRow row, bool success, string message)
+        {
+            if (!success)
+                skipped.Add(new SkippedFile(row.SourcePath, row.Item.Media.Type, SkipStep.Recover, SkipReason.NothingUsable, message));
+            Progressed(row, success, success ? message : "nothing: " + message);
+        }
+
+        void Progressed(PlanRow row, bool success, string outcome)
         {
             int n = Interlocked.Increment(ref done);
             if (success)
                 Interlocked.Increment(ref salvaged);
             OnUi(() =>
             {
-                row.Recovery = success ? message : "nothing: " + message;
+                row.Recovery = outcome;
                 ProgressIndeterminate = false;
                 ProgressValue = (double)n / targets.Count;
                 Status = $"Recovering {n:N0} / {targets.Count:N0}";
             });
+        }
+
+        void Failed(PlanRow row, Exception error)
+        {
+            var skip = SkippedFile.From(row.SourcePath, SkipStep.Recover, error, row.Item.Media.Type);
+            skipped.Add(skip);
+            Progressed(row, success: false, skip.Explain());
         }
 
         var photoRecovery = new PhotoRecovery(Ffmpeg!);
@@ -264,7 +283,7 @@ public sealed partial class MainViewModel : ObservableObject
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Finished(row, false, ex.Message);
+                Failed(row, ex);
             }
         }), ct);
 
@@ -283,11 +302,12 @@ public sealed partial class MainViewModel : ObservableObject
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Finished(row, false, ex.Message);
+                Failed(row, ex);
                 Log(ex.Message);
             }
         }
 
+        LogSkipped(SkipSource.Repairing, skipped);
         Log($"Recovery: {salvaged:N0} of {targets.Count:N0} files gave something back. Output: {outDir}");
         Status = $"Recovery finished: {salvaged:N0} / {targets.Count:N0} salvaged. Output: {outDir}";
     });
@@ -299,8 +319,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var progress = ProgressReporter();
         var result = await Task.Run(() => Executor.FixExtensionsInPlaceAsync(_plan!, progress, ct), ct);
-        foreach (var error in result.Errors)
-            Log(error);
+        LogSkipped(SkipSource.Repairing, result.Skipped);
         Log($"Extensions fixed in place: {result.Succeeded} ok, {result.Failed} failed. Undo journal: {result.JournalPath}");
         Status = $"{result.Succeeded} extensions fixed. Analyze again to refresh the plan.";
         InvalidatePlan();
@@ -309,7 +328,7 @@ public sealed partial class MainViewModel : ObservableObject
     private bool CanSplitMixed() => !IsBusy && Rows.Any(r => r.Defect == Defect.Concatenated);
 
     [RelayCommand(CanExecute = nameof(CanSplitMixed))]
-    private Task SplitMixed() => RunSalvage("Splitting", r => r.Defect == Defect.Concatenated, "Mixed", async (row, outDir, ct) =>
+    private Task SplitMixed() => RunSalvage("Splitting", SkipStep.Split, r => r.Defect == Defect.Concatenated, "Mixed", async (row, outDir, ct) =>
     {
         var split = await ConcatenationSplitter.SplitAsync(row.Item.Media, outDir, ct);
         return $"split: {Path.GetFileName(split.Media)} + {Path.GetFileName(split.Remainder)}";
@@ -318,17 +337,18 @@ public sealed partial class MainViewModel : ObservableObject
     private bool CanExtractHidden() => !IsBusy && Rows.Any(r => r.Item.Media.EmbeddedJpegs > 0);
 
     [RelayCommand(CanExecute = nameof(CanExtractHidden))]
-    private Task ExtractHiddenJpegs() => RunSalvage("Extracting", r => r.Item.Media.EmbeddedJpegs > 0, "Hidden JPEGs", async (row, outDir, ct) =>
+    private Task ExtractHiddenJpegs() => RunSalvage("Extracting", SkipStep.Extract, r => r.Item.Media.EmbeddedJpegs > 0, "Hidden JPEGs", async (row, outDir, ct) =>
     {
         var outputs = await EmbeddedJpeg.ExtractAsync(row.SourcePath, outDir, ct);
         return $"{outputs.Count} JPEG(s) extracted";
     });
 
-    private Task RunSalvage(string stage, Func<PlanRow, bool> applies, string folder, Func<PlanRow, string, CancellationToken, Task<string>> salvage) =>
+    private Task RunSalvage(string stage, SkipStep step, Func<PlanRow, bool> applies, string folder, Func<PlanRow, string, CancellationToken, Task<string>> salvage) =>
         RunBusy(stage, async ct =>
         {
             var outDir = Path.Combine(TargetRoot, Planner.RecoveredFolder, folder);
             var targets = Rows.Where(applies).ToList();
+            var skipped = new List<SkippedFile>();
             for (int i = 0; i < targets.Count; i++)
             {
                 var row = targets[i];
@@ -341,13 +361,23 @@ public sealed partial class MainViewModel : ObservableObject
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
                 {
-                    row.Recovery = "failed: " + ex.Message;
-                    Log($"{row.FileName}: {ex.Message}");
+                    var skip = SkippedFile.From(row.SourcePath, step, ex, row.Item.Media.Type);
+                    row.Recovery = skip.Explain();
+                    skipped.Add(skip);
                 }
             }
+            LogSkipped(SkipSource.Repairing, skipped);
             Log($"{stage}: {targets.Count:N0} files processed. Output: {outDir}");
             Status = $"{stage} finished. Output: {outDir}";
         });
+
+    private void LogSkipped(SkipSource source, IEnumerable<SkippedFile> skipped)
+    {
+        var files = skipped.ToList();
+        Skips.Show(source, files);
+        foreach (var file in files)
+            Log(file.ToString());
+    }
 
     private static string InputOf(PlanRow row) => File.Exists(row.Item.Destination) ? row.Item.Destination! : row.SourcePath;
 
@@ -368,8 +398,8 @@ public sealed partial class MainViewModel : ObservableObject
         FixExtensions = FixExtensions,
         SkipDuplicates = SkipDuplicates,
         IncludeUnknown = IncludeUnknown,
-        DeepVerifyVideos = DeepVerify && Ffmpeg is not null,
-        VerifyPhotosByDecoding = VerifyPhotos && Ffmpeg is not null,
+        DeepVerifyVideos = DeepVerify,
+        VerifyPhotosByDecoding = VerifyPhotos,
         DetectClutter = true,
         SetAside = _setAsideKinds.ToHashSet(),
         KeepInGallery = _keptInGallery.ToHashSet(PathRules.Comparer),

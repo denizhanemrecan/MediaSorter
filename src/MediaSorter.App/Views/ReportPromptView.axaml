@@ -1,0 +1,25 @@
+<UserControl x:Class="MediaSorter.App.Views.ReportPromptView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MediaSorter.App"
+             x:DataType="app:SkipsViewModel">
+    <Grid Background="{StaticResource Backdrop}" KeyboardNavigation.TabNavigation="Cycle">
+        <Border Classes="card" Padding="28,24" Width="640" HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource StrongBorder}">
+            <StackPanel>
+                <TextBlock Text="Report skipped files" FontSize="20" FontWeight="SemiBold"/>
+                <TextBlock Text="This is the whole report. It has no photos, file names, folders, dates or places." TextWrapping="Wrap" Margin="0,10,0,0"/>
+                <TextBox Text="{Binding ReportBody, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="240" Margin="0,12,0,0"
+                         FontFamily="{StaticResource Mono}" FontSize="12" AutomationProperties.Name="Report text"/>
+                <TextBlock Text="GitHub opens in your browser with this text filled in. The report is public and needs a GitHub account; nothing is sent until you submit it there. Without an account, copy the report and send it any way you like."
+                           Classes="hint" FontSize="13" Margin="0,12,0,0"/>
+                <TextBlock Text="{Binding ReportStatus}" Foreground="{StaticResource Good}" TextWrapping="Wrap" Margin="0,10,0,0"
+                           IsVisible="{Binding ReportStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                    <Button Content="Close" IsCancel="True" Padding="18,10" Command="{Binding CloseReportCommand}"/>
+                    <Button Content="Copy report" Padding="18,10" Command="{Binding CopyReportCommand}"/>
+                    <Button Classes="primary" Content="Continue on GitHub (public)" Padding="18,10" Margin="0" Command="{Binding ContinueOnGitHubCommand}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

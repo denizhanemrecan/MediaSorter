@@ -49,9 +49,9 @@ public static class HealthChecker
                 return await verify.Ffmpeg.ProbeAsync(path, ct).ConfigureAwait(false);
             return report;
         }
-        catch (IOException ex)
+        catch (EndOfStreamException)
         {
-            return HealthReport.Broken($"unreadable: {ex.Message}");
+            return HealthReport.Broken("the file ends too early");
         }
     }
 

@@ -9,7 +9,7 @@
     <StartupObject>MediaSorter.App.Program</StartupObject>
     <Product>MediaSorter</Product>
     <Company>Dystopia Games</Company>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AvaloniaNameGeneratorIsEnabled>false</AvaloniaNameGeneratorIsEnabled>
     <NoWarn>$(NoWarn);CS9057</NoWarn>

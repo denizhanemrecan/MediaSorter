@@ -98,8 +98,8 @@
                                     Command="{Binding $parent[UserControl].((app:MainViewModel)DataContext).ToggleKeepCommand}" CommandParameter="{Binding}"/>
                         </DataTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Format" Binding="{Binding Format}" Width="90"/>
-                    <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="130"/>
+                    <DataGridTextColumn Header="Format" Binding="{Binding Format}" Width="100"/>
+                    <DataGridTextColumn Header="Date" Binding="{Binding Date}" Width="150"/>
                     <DataGridTextColumn Header="Goes to" Binding="{Binding Destination}" Width="1.6*" MinWidth="140"/>
                     <DataGridTextColumn Header="Note" Binding="{Binding Note}" Width="*" MinWidth="100"/>
                     <DataGridTextColumn Header="Result" Binding="{Binding Recovery}" Width="*" MinWidth="80"/>

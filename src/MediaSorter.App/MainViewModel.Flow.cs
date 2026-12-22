@@ -101,9 +101,15 @@ public sealed partial class MainViewModel
                 OnPropertyChanged(nameof(ExecuteLabel));
                 break;
             case nameof(IsBusy) when !IsBusy:
-                Dispatcher.UIThread.Post(RecheckIfStale, DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(RefreshPlan, DispatcherPriority.Background);
                 break;
         }
+    }
+
+    private void RefreshPlan()
+    {
+        ApplyNamingIfChanged();
+        RecheckIfStale();
     }
 
     private void RecheckIfStale()
@@ -124,7 +130,7 @@ public sealed partial class MainViewModel
             _countsQueued = false;
             foreach (var category in Categories)
                 category.Count = Rows.Count(category.Matches);
-            foreach (var name in new[] { nameof(HasResults), nameof(Headline), nameof(ReadyText), nameof(ProblemText), nameof(ExecuteLabel), nameof(HasSetAsideGroups) })
+            foreach (var name in new[] { nameof(HasResults), nameof(Headline), nameof(ReadyText), nameof(ProblemText), nameof(ExecuteLabel), nameof(HasSetAsideGroups), nameof(IsNamingByDate), nameof(NamingNote) })
                 OnPropertyChanged(name);
         }, DispatcherPriority.Background);
     }
@@ -239,6 +245,7 @@ public sealed partial class MainViewModel
     private void CloseSettings()
     {
         IsSettingsOpen = false;
+        ApplyNamingIfChanged();
         if (HasSources && _plan is null)
             _ = CheckAsync();
     }

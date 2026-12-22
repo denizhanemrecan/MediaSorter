@@ -363,6 +363,7 @@ public sealed partial class MainViewModel : ObservableObject
         Sources = Sources.ToList(),
         TargetRoot = TargetRoot,
         Template = Template,
+        Naming = Naming,
         Move = Move,
         FixExtensions = FixExtensions,
         SkipDuplicates = SkipDuplicates,

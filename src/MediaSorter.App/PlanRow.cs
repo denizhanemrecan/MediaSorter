@@ -24,6 +24,8 @@ public sealed partial class PlanRow(PlanItem item, string targetRoot, ThumbnailS
 
     public string FileName => Path.GetFileName(Item.SourcePath);
     public string SourcePath => Item.SourcePath;
+    public string? NewName => Path.GetFileName(Item.Destination);
+    public bool KeepsNameWithoutDate => Item.IsActionable && Item.Category == PlanCategory.Gallery && !Item.Media.Date.IsCaptureDate;
     public Thumbnail? Preview => IsVideo ? null : new Thumbnail(SourcePath, Format, PreviewWidth, thumbnails);
     public string Format => Item.Media.Type.Kind == MediaKind.Unknown ? "?" : Item.Media.Type.Format;
     public string Kind => Item.Media.Type.Kind.ToString();

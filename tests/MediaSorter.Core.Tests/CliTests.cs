@@ -34,6 +34,17 @@ public class CliTests
         Assert.Single(temp.Snapshot("card"));
     }
 
+    [Fact]
+    public async Task Names_files_by_date_from_the_command_line()
+    {
+        using var temp = new TempFolder();
+        temp.Write("in/IMG_20230714_120000.png", SampleMedia.Png());
+
+        await RunAsync("run", "--source", temp.At("in"), "--target", temp.At("out"), "--rename", "year", "--name-text", "Trip", "--no-time");
+
+        Assert.Equal("out/Gallery/2023/Photos/07 July/Trip 2023-07-14.png", Assert.Single(temp.Snapshot("out")).Key);
+    }
+
     private static async Task RunAsync(params string[] args)
     {
         var cli = Path.Combine(AppContext.BaseDirectory, "mediasorter.dll");

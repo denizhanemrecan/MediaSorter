@@ -56,17 +56,19 @@ public sealed class Planner
         var existingBySize = IndexExisting(ArchiveRoots(options, target), ct);
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var items = new List<PlanItem>(infos.Count);
+        var namer = options.Naming is { } naming ? new DateNamer(naming, existingBySize.Values.SelectMany(f => f)) : null;
 
         var ordered = infos
             .OrderBy(i => i.Health.IsBroken)
             .ThenBy(i => i.Clutter != ClutterKind.None)
             .ThenBy(i => i.Date.Source)
+            .ThenBy(i => namer is null ? default : i.Date.Value)
             .ThenBy(i => i.Path, StringComparer.OrdinalIgnoreCase);
 
         foreach (var info in ordered)
         {
             ct.ThrowIfCancellationRequested();
-            items.Add(PlanOne(info, options, target, existingBySize, reserved));
+            items.Add(PlanOne(info, options, target, existingBySize, reserved, namer));
         }
 
         return new SortPlan { Options = options, Items = items.OrderBy(i => i.Media.Path, StringComparer.OrdinalIgnoreCase).ToList() };
@@ -124,7 +126,7 @@ public sealed class Planner
         return FileTypeDetector.ExtensionMatches(path, type) ? Defect.None : Defect.WrongExtension;
     }
 
-    private PlanItem PlanOne(MediaInfo info, SortOptions o, string target, Dictionary<long, List<string>> existingBySize, HashSet<string> reserved)
+    private PlanItem PlanOne(MediaInfo info, SortOptions o, string target, Dictionary<long, List<string>> existingBySize, HashSet<string> reserved, DateNamer? namer)
     {
         if (info.Error is not null)
             return new PlanItem(info, PlanAction.SkipError, PlanCategory.None, null, info.Error);
@@ -178,6 +180,13 @@ public sealed class Planner
             var fixedName = Path.GetFileNameWithoutExtension(info.Path) + info.Type.Extension;
             notes.Add($"extension {Path.GetExtension(info.Path)} -> {info.Type.Extension}");
             fileName = fixedName;
+        }
+        if (namer is not null && category == PlanCategory.Gallery && Path.HasExtension(fileName))
+        {
+            if (info.Date.IsCaptureDate)
+                fileName = namer.NameFor(info, folder) + Path.GetExtension(fileName);
+            else
+                notes.Add("no capture date, name kept");
         }
         if (info.Health.IsBroken)
             notes.Add(info.Health.Reason);

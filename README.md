@@ -35,6 +35,7 @@ Your originals are safe: sorting copies files by default, nothing is deleted, an
 |---|---|
 | **Sort by date** | Uses the capture date in the file, then the file name, then the file's own dates. |
 | **Choose the layout** | Pick a ready-made layout or build one from tokens such as `{Year}`, `{Month}` and `{Kind}`. |
+| **Name files by date** | Turns names like `IMG_0001.jpg` into `14 Jan 2016 11.52.jpg`, with or without the time and with your own text in front. Files without a reliable date keep their name. Off until you turn it on. |
 | **Find duplicates** | Three lists: exact copies, the same picture with different file info, and similar photos. Extras are set aside, and you decide on the similar ones. |
 | **Import from a card** | Connect a memory card and copy only what your gallery does not have yet. Every copy is checked and the card is never changed. Photos you removed after an earlier import stay away. |
 | **Phone inbox** | Pick a folder your phone copies to. New files are moved from there into the gallery in the background. Off until you turn it on. |
@@ -65,7 +66,8 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 ```
 mediasorter plan       --source <dir> --target <dir>     preview, changes nothing
-mediasorter run        --source <dir> --target <dir>     sort, add --move to move instead of copy
+mediasorter run        --source <dir> --target <dir>     sort, add --move to move instead of copy,
+                                                         --rename day to name files by date
 mediasorter undo       --target <dir>                    reverse the last run
 mediasorter duplicates <dir>                             list exact, same-picture and similar files
 mediasorter import     --from <dir> --target <dir>       copy only new files from a card or folder

@@ -56,7 +56,7 @@ static int Usage()
                             file info, and photos that look the same (a guess)
                             --move sets identical copies aside in <target>/Duplicates (default target: first dir);
                             the other two are only listed. "undo --target <dir>" puts the files back
-        mediasorter import  [--from <dir>] --target <dir> [--dry-run] [--include-removed] [--set-aside <k>]
+        mediasorter import  [--from <dir>] --target <dir> [--dry-run] [--include-removed] [--set-aside <k>] [--rename <s>]
                             copies only what <target> doesn't have yet from a memory card or folder;
                             nothing on it is changed. Without --from it uses the connected card.
                             Files you removed after an earlier import are skipped unless --include-removed
@@ -79,6 +79,10 @@ static int Usage()
         options:
           --template <t>     folder layout, default "{Year}/{Kind}/{Month}"
                              tokens: {Year} {Month} {MonthNum} {MonthName} {Day} {Kind} {Source} {Format}
+          --rename <s>       name photos and videos by their date (files without one keep their name):
+                             day "14 Jan 2016 11.52", month "14 January 2016 11.52", year "2016-01-14 11.52"
+          --name-text <t>    your own text in front of the date, with --rename
+          --no-time          leave the time out, with --rename
           --move             move instead of copy
           --keep-extensions  don't fix extensions that don't match the real format
           --keep-duplicates  don't skip byte-identical files
@@ -116,6 +120,7 @@ static async Task<int> Sort(string[] args, bool execute, CancellationToken ct)
         Sources = a.All("--source"),
         TargetRoot = a.Required("--target"),
         Template = a.Value("--template") ?? LayoutTemplate.Default,
+        Naming = ParseNaming(a),
         Move = a.Has("--move"),
         FixExtensions = !a.Has("--keep-extensions"),
         SkipDuplicates = !a.Has("--keep-duplicates"),
@@ -164,6 +169,7 @@ static async Task<int> Import(string[] args, CancellationToken ct)
         Sources = [a.Value("--from") ?? OnlyConnectedCard()],
         TargetRoot = a.Required("--target"),
         Template = a.Value("--template") ?? LayoutTemplate.KindFirst,
+        Naming = ParseNaming(a),
         DetectClutter = a.Has("--set-aside"),
         SetAside = ParseClutter(a.Value("--set-aside"))
     });
@@ -196,6 +202,17 @@ static string OnlyConnectedCard()
         _ => throw new ArgumentException($"More than one card found ({string.Join(", ", cards.Select(c => c.Root))}). Choose with --from <dir>.")
     };
 }
+
+static FileNaming? ParseNaming(Args a) => a.Value("--rename")?.ToLowerInvariant() switch
+{
+    null => null,
+    "day" => NamingWith(a, DateNameStyle.DayFirst),
+    "month" => NamingWith(a, DateNameStyle.LongMonth),
+    "year" => NamingWith(a, DateNameStyle.YearFirst),
+    var other => throw new ArgumentException($"Unknown --rename style {other}. Use day, month or year.")
+};
+
+static FileNaming NamingWith(Args a, DateNameStyle style) => new(style, !a.Has("--no-time"), a.Value("--name-text") ?? "");
 
 static IReadOnlySet<ClutterKind> ParseClutter(string? value)
 {
@@ -434,7 +451,7 @@ sealed class Args
     private readonly List<(string Key, string? Value)> _named = [];
     public List<string> Positional { get; } = [];
 
-    private static readonly HashSet<string> Switches = ["--move", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--no-video-verify", "--no-photo-verify", "--no-similar", "--inbox-run", "--json", "--dry-run", "--include-removed"];
+    private static readonly HashSet<string> Switches = ["--move", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--no-video-verify", "--no-photo-verify", "--no-similar", "--inbox-run", "--json", "--dry-run", "--include-removed", "--no-time"];
 
     public Args(string[] args)
     {

@@ -38,6 +38,10 @@
                         <TextBlock Text="{Binding ProblemText}" FontSize="15" Margin="10,0,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
 
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0" IsVisible="{Binding IsNamingByDate}">
+                        <Ellipse Width="9" Height="9" Fill="{StaticResource Good}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding NamingNote}" FontSize="15" Margin="10,0,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,6,0,0" IsVisible="{Binding IsImporting}">
                         <Ellipse Width="9" Height="9" Fill="{StaticResource MutedTone}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding ImportNote}" FontSize="15" Margin="10,0,0,0"/>

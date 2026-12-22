@@ -49,7 +49,7 @@ public static partial class LayoutTemplate
         return null;
     }
 
-    private static string Sanitize(string segment) =>
+    internal static string Sanitize(string segment) =>
         new string(segment.Select(c => c < ' ' || ReservedCharacters.Contains(c) ? '_' : c).ToArray()).Trim('.', ' ');
 
     [GeneratedRegex(@"\{(\w+)\}")]

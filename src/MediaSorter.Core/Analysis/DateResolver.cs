@@ -16,6 +16,7 @@ public enum DateSource
 public readonly record struct ResolvedDate(DateTime Value, DateSource Source, string Detail)
 {
     public bool IsCaptureDate => Source != DateSource.FileSystem;
+    public bool HasTime => Value.TimeOfDay != TimeSpan.Zero;
 }
 
 public static partial class DateResolver

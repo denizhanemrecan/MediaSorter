@@ -44,6 +44,7 @@ Your originals are safe: sorting copies files by default, and every run can be u
 | **Fix wrong extensions** | Detects the real format from the content and corrects the name of the copy. |
 | **Recover videos** | Rebuilds H.264 MP4 and MOV recordings that were cut off before they were finished, and saves the readable part of damaged MKV, WebM, AVI, WMV, FLV, MPEG and camcorder videos. |
 | **Salvage photos** | Saves the intact part of a damaged JPEG, PNG, HEIC, AVIF, WebP, TIFF, GIF or BMP, and the built-in preview of a JPEG or RAW photo. |
+| **Say why a file was skipped** | Files that can't be handled are listed in one place with the reason. You can send a report about them if you like: it holds the format, the reason and the app version, never names, folders, dates or places, and nothing is sent unless you submit it yourself. The offer can be turned off in Settings. |
 | **Search in plain language** | Finds photos and videos from a description such as "sunset at the beach", fully offline (command line). Videos are found by one frame. |
 
 ### Formats
@@ -94,6 +95,8 @@ mediasorter index      <dir>                             prepare a library for s
 mediasorter search     <dir> "sunset at the beach"       find photos by description
 mediasorter similar    <dir>                             find bursts and edited copies
 ```
+
+Skipped files are always printed with their reason; add `--report` to also get a report you can submit yourself.
 
 Run `mediasorter` without arguments for all options.
 

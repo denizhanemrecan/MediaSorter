@@ -252,7 +252,7 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
     {
         using var temp = new TempFolder();
         temp.Write("Private trip/first.jpg", SampleMedia.Jpeg(new DateTime(2020, 9, 8, 10, 0, 0)));
-        temp.Write("Private trip/beach.jxl", "not known here"u8.ToArray());
+        temp.Write("Private trip/beach.psd", "not known here"u8.ToArray());
         temp.Write("Private trip/sunset.insv", "not known either"u8.ToArray());
         var delivery = new RecordingDelivery();
         HeadlessApp.BindingProblems.Clear();
@@ -272,7 +272,7 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
         await model.Skips.ContinueOnGitHubCommand.ExecuteAsync(null);
         await model.Skips.CopyReportCommand.ExecuteAsync(null);
         var sent = Uri.UnescapeDataString(Assert.Single(delivery.Pages).AbsoluteUri) + Assert.Single(delivery.Copies);
-        Assert.Contains(".jxl", sent);
+        Assert.Contains(".psd", sent);
         Assert.DoesNotContain("beach", sent);
         Assert.DoesNotContain("Private", sent);
         model.Skips.CloseReportCommand.Execute(null);

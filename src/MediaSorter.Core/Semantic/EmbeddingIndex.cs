@@ -2,6 +2,7 @@ using System.Numerics.Tensors;
 using System.Text;
 using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Planning;
+using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Semantic;
@@ -12,7 +13,7 @@ public sealed record SearchHit(string Path, float Score);
 
 public sealed record SimilarPair(string First, string Second, float Score);
 
-public sealed record IndexUpdate(int Added, int Unchanged, int Removed, int Unreadable);
+public sealed record IndexUpdate(int Added, int Unchanged, int Removed, IReadOnlyList<SkippedFile> Skipped);
 
 public sealed class EmbeddingIndex
 {
@@ -74,15 +75,14 @@ public sealed class EmbeddingIndex
 
     public async Task<IndexUpdate> UpdateAsync(ClipEncoder encoder, IProgress<ProgressInfo>? progress = null, CancellationToken ct = default)
     {
-        var stateFolder = Path.Combine(_root, Planner.StateFolder);
-        var current = Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
-            .Where(f => !f.StartsWith(stateFolder, PathRules.Comparison))
-            .Where(f => FileTypeDetector.Detect(f).Kind != MediaKind.Unknown)
-            .Select(f => (Full: f, Info: new FileInfo(f), Relative: Path.GetRelativePath(_root, f)))
+        var skipped = new List<SkippedFile>();
+        var current = MediaFiles.Find([_root], SkipStep.Index, skipped, ct)
+            .Select(f => (File: f, Info: new FileInfo(f.Path), Relative: Path.GetRelativePath(_root, f.Path)))
+            .Where(f => f.Info.Exists)
             .ToList();
 
         var seen = new HashSet<string>(current.Select(c => c.Relative), PathRules.Comparer);
-        var removed = _entries.Keys.Where(k => !seen.Contains(k)).ToList();
+        var removed = _entries.Keys.Where(k => !seen.Contains(k) && !File.Exists(Path.Combine(_root, k))).ToList();
         foreach (var key in removed)
             _entries.Remove(key);
 
@@ -90,26 +90,45 @@ public sealed class EmbeddingIndex
             .Where(c => !_entries.TryGetValue(c.Relative, out var e) || e.Size != c.Info.Length || e.ModifiedTicks != c.Info.LastWriteTimeUtc.Ticks)
             .ToList();
 
-        int added = 0, unreadable = 0;
+        int added = 0;
         for (var start = 0; start < pending.Count; start += BatchSize)
         {
             ct.ThrowIfCancellationRequested();
             var batch = pending.Skip(start).Take(BatchSize).ToList();
-            var vectors = await encoder.EncodeImagesAsync(batch.Select(b => b.Full).ToList(), ct);
+            var vectors = await EncodeAsync(encoder, batch.Select(b => b.File).ToList(), skipped, ct);
             for (var i = 0; i < batch.Count; i++)
             {
                 if (vectors[i] is not { } v)
-                {
-                    unreadable++;
                     continue;
-                }
                 _entries[batch[i].Relative] = new IndexEntry(batch[i].Relative, batch[i].Info.Length, batch[i].Info.LastWriteTimeUtc.Ticks, v);
                 added++;
             }
             progress?.Report(new ProgressInfo("Indexing", Math.Min(start + BatchSize, pending.Count), pending.Count));
         }
 
-        return new IndexUpdate(added, current.Count - pending.Count, removed.Count, unreadable);
+        return new IndexUpdate(added, current.Count - pending.Count, removed.Count, skipped);
+    }
+
+    private static async Task<float[]?[]> EncodeAsync(ClipEncoder encoder, IReadOnlyList<MediaFile> files, List<SkippedFile> skipped, CancellationToken ct)
+    {
+        try
+        {
+            var vectors = await encoder.EncodeImagesAsync(files.Select(f => f.Path).ToList(), ct).ConfigureAwait(false);
+            skipped.AddRange(files.Where((_, i) => vectors[i] is null).Select(f => new SkippedFile(f.Path, f.Type, SkipStep.Index, SkipReason.PictureUnreadable)));
+            return vectors;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (files is [var file])
+            {
+                skipped.Add(SkippedFile.From(file.Path, SkipStep.Index, ex, file.Type));
+                return [null];
+            }
+            var vectors = new List<float[]?>();
+            foreach (var one in files)
+                vectors.AddRange(await EncodeAsync(encoder, [one], skipped, ct).ConfigureAwait(false));
+            return [.. vectors];
+        }
     }
 
     public IReadOnlyList<SearchHit> Search(float[] query, int top) =>

@@ -14,12 +14,12 @@ public class SkipTests
     public async Task Media_files_of_unknown_formats_are_listed_with_their_reason_but_other_files_are_not()
     {
         using var temp = new TempFolder();
-        temp.Write("in/new format.jxl", "not known here"u8.ToArray());
+        temp.Write("in/new format.psd", "not known here"u8.ToArray());
         temp.Write("in/notes.txt", "hello"u8.ToArray());
 
         var plan = await new Planner().BuildAsync(Samples.Sort(temp), null, CancellationToken.None);
 
-        Assert.Equal([("new format.jxl", SkipReason.UnknownFormat)],
+        Assert.Equal([("new format.psd", SkipReason.UnknownFormat)],
             plan.Skipped.Select(s => (Path.GetFileName(s.Path), s.Reason)));
     }
 
@@ -80,7 +80,7 @@ public class SkipTests
     public async Task The_inbox_result_keeps_its_reasons_when_saved()
     {
         using var temp = new TempFolder();
-        temp.Write("in/new format.jxl", "not known here"u8.ToArray());
+        temp.Write("in/new format.psd", "not known here"u8.ToArray());
         temp.Folder("out");
         var result = await InboxSorter.RunAsync(new InboxJob(temp.At("in"), temp.At("out")), TimeSpan.Zero, waitForSettle: false, 1, null, CancellationToken.None);
 

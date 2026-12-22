@@ -1,6 +1,7 @@
 using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Recovery;
+using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Tests;
@@ -100,6 +101,23 @@ public class EveryFormatTests
             : (await new VideoRecovery(Full.Ffmpeg!).RecoverAsync(cut, temp.At("out", "cut.mp4"), new RecoveryOptions(), null, CancellationToken.None)).Success;
 
         Expect(format, FormatFeature.Recovery, recovered);
+    }
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public async Task Tells_why_it_was_skipped_when_in_use(string format)
+    {
+        using var temp = new TempFolder();
+        var sample = Sample(format);
+        var path = temp.Write("in/busy" + Path.GetExtension(sample), File.ReadAllBytes(sample));
+        SortPlan plan;
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            plan = await new Planner().BuildAsync(Samples.Sort(temp), null, CancellationToken.None);
+
+        var skipped = Assert.Single(plan.Skipped);
+        Assert.Equal(SkipReason.InUse, skipped.Reason);
+        Assert.True(SkipReport.IsUseful([skipped with { Type = FileTypeDetector.Detect(path), Reason = SkipReason.PictureUnreadable }]));
+        Assert.Contains(format, SkipReport.Create([skipped with { Type = FileTypeDetector.Detect(path) }]).Body);
     }
 
     private static void Expect(string format, FormatFeature feature, bool works)

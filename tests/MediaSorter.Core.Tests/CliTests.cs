@@ -45,10 +45,29 @@ public class CliTests
         Assert.Equal("out/Gallery/2023/Photos/07 July/Trip 2023-07-14.png", Assert.Single(temp.Snapshot("out")).Key);
     }
 
-    private static async Task RunAsync(params string[] args)
+    [Fact]
+    public async Task Tells_why_files_were_skipped_and_prints_a_report_only_when_asked()
+    {
+        using var temp = new TempFolder();
+        temp.Write("in/Private trip.psd", "not known here"u8.ToArray());
+
+        var plain = await RunAsync("plan", "--source", temp.At("in"), "--target", temp.At("out"));
+        Assert.Contains("not a photo or video format MediaSorter knows", plain.StdErr);
+        Assert.Contains("Private trip.psd", plain.StdErr);
+        Assert.DoesNotContain("issues/new", plain.StdOut);
+
+        var reported = await RunAsync("plan", "--source", temp.At("in"), "--target", temp.At("out"), "--report");
+        var report = reported.StdOut[reported.StdOut.IndexOf("report, not sent", StringComparison.Ordinal)..];
+        Assert.Contains("issues/new", report);
+        Assert.Contains(".psd", report);
+        Assert.DoesNotContain("Private", report);
+    }
+
+    private static async Task<ProcessResult> RunAsync(params string[] args)
     {
         var cli = Path.Combine(AppContext.BaseDirectory, "mediasorter.dll");
         var result = await ProcessRunner.RunAsync("dotnet", [cli, .. args], null, CancellationToken.None);
         Assert.True(result.ExitCode == 0, result.StdOut + result.StdErr);
+        return result;
     }
 }

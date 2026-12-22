@@ -349,52 +349,72 @@ static async Task<int> Recover(string[] args, CancellationToken ct)
         RotateClockwise = a.Value("--rotate") is { } rot ? int.Parse(rot, CultureInfo.InvariantCulture) : 0
     };
 
-    var inputs = a.Positional.SelectMany(p => Directory.Exists(p)
-            ? Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories)
-            : [p])
-        .Select(Path.GetFullPath)
-        .ToList();
+    var skipped = new List<SkippedFile>();
+    var inputs = MediaFiles.Find(a.Positional, SkipStep.Recover, skipped, ct);
     var outDir = a.Value("--out-dir");
     var photoRecovery = new PhotoRecovery(ffmpeg);
     var videoRecovery = new VideoRecovery(ffmpeg);
-    int ok = 0, failed = 0;
+    int ok = 0;
     var gate = new object();
-
-    var photos = inputs.Where(i => FileTypeDetector.Detect(i).Kind == MediaKind.Photo).ToList();
-    var videos = inputs.Where(i => FileTypeDetector.Detect(i).Kind == MediaKind.Video).ToList();
 
     var verify = new VerifyOptions(ffmpeg, DecodePhotos: true, ProbeVideos: false);
     int healthy = 0;
-    await Parallel.ForEachAsync(photos, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2), CancellationToken = ct }, async (input, token) =>
-    {
-        var type = FileTypeDetector.Detect(input);
-        if (!(await HealthChecker.CheckAsync(input, type, verify, token)).IsBroken)
+    await Parallel.ForEachAsync(inputs.Where(i => i.Type.Kind == MediaKind.Photo), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2), CancellationToken = ct }, async (input, token) =>
+        await Attempt(input, async () =>
         {
-            Interlocked.Increment(ref healthy);
-            return;
-        }
-        var dir = outDir ?? Path.Combine(Path.GetDirectoryName(input)!, "Recovered");
-        var result = await photoRecovery.RecoverAsync(input, Path.Combine(dir, "Photos"), token);
-        lock (gate)
-        {
-            if (result.Success) ok++; else failed++;
-            Console.WriteLine($"{(result.Success ? "OK  " : "FAIL")} {Path.GetFileName(input)}: {result.Message}");
-        }
-    });
+            if (!(await HealthChecker.CheckAsync(input.Path, input.Type, verify, token)).IsBroken)
+            {
+                Interlocked.Increment(ref healthy);
+                return;
+            }
+            var result = await photoRecovery.RecoverAsync(input.Path, Path.Combine(OutputOf(input), "Photos"), token);
+            Report(input, result.Success, $"{Path.GetFileName(input.Path)}: {result.Message}", result.Message);
+        }));
     if (healthy > 0)
         Console.WriteLine($"skipped {healthy} healthy photos");
 
-    foreach (var input in videos)
+    foreach (var input in inputs.Where(i => i.Type.Kind == MediaKind.Video))
+        await Attempt(input, async () =>
+        {
+            var output = Path.Combine(OutputOf(input), "Videos", Path.GetFileNameWithoutExtension(input.Path) + "_recovered.mp4");
+            var result = await videoRecovery.RecoverAsync(input.Path, output, videoOptions, new Progress<string>(Console.WriteLine), ct);
+            Report(input, result.Success, result.OutputPath ?? "", result.Message);
+        });
+
+    PrintSkipped(skipped, a);
+    Console.WriteLine($"recovered {ok}, nothing salvageable {skipped.Count(s => s.Reason == SkipReason.NothingUsable)}, skipped {skipped.Count(s => s.Reason != SkipReason.NothingUsable)}");
+    return ok > 0 || skipped.Count == 0 ? 0 : 4;
+
+    string OutputOf(MediaFile input) => outDir ?? Path.Combine(Path.GetDirectoryName(input.Path)!, "Recovered");
+
+    void Report(MediaFile input, bool success, string saved, string message)
     {
-        var dir = Path.Combine(outDir ?? Path.Combine(Path.GetDirectoryName(input)!, "Recovered"), "Videos");
-        var output = Path.Combine(dir, Path.GetFileNameWithoutExtension(input) + "_recovered.mp4");
-        var result = await videoRecovery.RecoverAsync(input, output, videoOptions, new Progress<string>(Console.WriteLine), ct);
-        if (result.Success) ok++; else failed++;
-        Console.WriteLine(result.Success ? $"OK   {result.OutputPath}" : $"FAIL {Path.GetFileName(input)}: {result.Message}");
+        lock (gate)
+        {
+            if (success)
+            {
+                ok++;
+                Console.WriteLine($"OK   {saved}");
+            }
+            else
+            {
+                skipped.Add(new SkippedFile(input.Path, input.Type, SkipStep.Recover, SkipReason.NothingUsable, message));
+            }
+        }
     }
 
-    Console.WriteLine($"recovered {ok}, nothing salvageable {failed}");
-    return ok > 0 || failed == 0 ? 0 : 4;
+    async Task Attempt(MediaFile input, Func<Task> recover)
+    {
+        try
+        {
+            await recover();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            lock (gate)
+                skipped.Add(SkippedFile.From(input.Path, SkipStep.Recover, ex, input.Type));
+        }
+    }
 }
 
 static ClipEncoder OpenEncoder(Args a) =>
@@ -416,7 +436,8 @@ static async Task<int> Index(string[] args, CancellationToken ct)
     var result = await index.UpdateAsync(encoder, progress, ct);
     progress.Finish();
     index.Save();
-    Console.WriteLine($"indexed {result.Added} new, {result.Unchanged} unchanged, {result.Removed} removed, {result.Unreadable} unreadable " +
+    PrintSkipped(result.Skipped, a);
+    Console.WriteLine($"indexed {result.Added} new, {result.Unchanged} unchanged, {result.Removed} removed, {result.Skipped.Count} skipped " +
                       $"({index.Count} total, {watch.Elapsed.TotalSeconds:N1}s) -> {index.FilePath}");
     return 0;
 }

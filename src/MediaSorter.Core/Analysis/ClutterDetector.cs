@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.RegularExpressions;
+using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
 using MetadataExtractor;
 using MetadataExtractor.Formats.Exif;
@@ -99,7 +100,7 @@ public static partial class ClutterDetector
                 return false;
             frames++;
         }
-        return frames > 0;
+        return frames > 0 ? true : throw new SkipException(SkipReason.PictureUnreadable);
     }
 
     [GeneratedRegex(@"(?<!\d)\d{8}-WA\d{4}|^WhatsApp (Image|Video|Görsel|Resim|Animated)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

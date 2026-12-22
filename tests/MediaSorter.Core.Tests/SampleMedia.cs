@@ -18,6 +18,74 @@ internal static class SampleMedia
         return stream.ToArray();
     }
 
+    public static byte[] CameraJpeg(DateTime takenAt, DateTime? savedAt = null, string software = "16.5.1", bool complete = true) =>
+        WithCameraData(Jpeg(), takenAt, savedAt, software, complete);
+
+    public static byte[] WithCameraData(byte[] jpeg, DateTime takenAt, DateTime? savedAt = null, string software = "16.5.1", bool complete = true)
+    {
+        using var stream = new MemoryStream();
+        stream.Write([0xFF, 0xD8]);
+        WriteSegment(stream, 0xE1, CameraExif(takenAt, savedAt ?? takenAt, software, complete));
+        stream.Write(jpeg.AsSpan(2));
+        return stream.ToArray();
+    }
+
+    private static byte[] CameraExif(DateTime takenAt, DateTime savedAt, string software, bool complete)
+    {
+        const int mainStart = 8, mainEntries = 5, entrySize = 12;
+        const int shotStart = mainStart + 2 + mainEntries * entrySize + 4;
+        int shotEntries = complete ? 2 : 1;
+        int thumbnailStart = shotStart + 2 + shotEntries * entrySize + 4;
+        int dataStart = thumbnailStart + (complete ? 2 + entrySize + 4 : 0);
+        using var directories = new MemoryStream();
+        using var data = new MemoryStream();
+        using var writer = new BinaryWriter(directories);
+
+        writer.Write("Exif\0\0II*\0"u8);
+        writer.Write(mainStart);
+        writer.Write((ushort)mainEntries);
+        WriteText(0x010F, "Apple");
+        WriteText(0x0110, "iPhone 6");
+        WriteText(0x0131, software);
+        WriteText(0x0132, ExifDate(savedAt));
+        WriteEntry(0x8769, 4, 1, shotStart);
+        writer.Write(complete ? thumbnailStart : 0);
+
+        writer.Write((ushort)shotEntries);
+        WriteText(0x9003, ExifDate(takenAt));
+        if (complete)
+            WriteData(0x927C, 7, new byte[16]);
+        writer.Write(0);
+
+        if (complete)
+        {
+            writer.Write((ushort)1);
+            WriteEntry(0x0103, 3, 1, 6);
+            writer.Write(0);
+        }
+        writer.Write(data.ToArray());
+        return directories.ToArray();
+
+        void WriteText(ushort tag, string text) => WriteData(tag, 2, Encoding.ASCII.GetBytes(text + "\0"));
+
+        void WriteData(ushort tag, ushort type, byte[] body)
+        {
+            byte[] padded = [.. body, .. new byte[Math.Max(0, 5 - body.Length)]];
+            WriteEntry(tag, type, padded.Length, dataStart + (int)data.Length);
+            data.Write(padded);
+        }
+
+        void WriteEntry(ushort tag, ushort type, int count, int value)
+        {
+            writer.Write(tag);
+            writer.Write(type);
+            writer.Write(count);
+            writer.Write(value);
+        }
+    }
+
+    private static string ExifDate(DateTime date) => date.ToString("yyyy:MM:dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+
     public static byte[] Png(int seed = 1, string? comment = null, int width = 160, int height = 120, bool inverted = false, bool changedPixel = false)
     {
         var rows = new byte[height * (1 + width * 3)];

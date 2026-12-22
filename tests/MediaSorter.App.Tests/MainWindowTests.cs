@@ -90,6 +90,39 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
     });
 
     [Fact]
+    public Task Look_alikes_show_the_original_when_the_evidence_is_strong() => app.RunAsync(async () =>
+    {
+        using var temp = new TempFolder();
+        var window = Show();
+        var model = window.ViewModel;
+        if (model.Ffmpeg is not { } ffmpeg)
+            return;
+        temp.Write("plain.png", SampleMedia.Png(seed: 1));
+        await ffmpeg.RunFfmpegAsync(["-v", "error", "-i", temp.At("plain.png"), "-q:v", "2", temp.At("plain.jpg")], CancellationToken.None);
+        var taken = new DateTime(2020, 5, 4, 17, 31, 30);
+        var jpeg = File.ReadAllBytes(temp.At("plain.jpg"));
+        temp.Write("Camera/edited.jpg", SampleMedia.WithCameraData(jpeg, taken, savedAt: taken.AddDays(4)));
+        temp.Write("Camera/from camera.jpg", SampleMedia.WithCameraData(jpeg, taken));
+        temp.Write("Camera/plain a.png", SampleMedia.Png(seed: 5));
+        temp.Write("Camera/plain b.png", SampleMedia.Png(seed: 5, changedPixel: true));
+        temp.Write("Camera/IMG-20180122-WA0027.png", SampleMedia.Png(seed: 1, changedPixel: true));
+        model.Sources.Add(temp.At("Camera"));
+        await model.FindDuplicatesCommand.ExecuteAsync(null);
+
+        Assert.Equal("from camera.jpg", Assert.Single(model.SamePixelsGroups).KeepName);
+        var certain = Assert.Single(model.SimilarGroups, g => g.HasStrongEvidence);
+        Assert.Equal("from camera.jpg", certain.KeepName);
+        Assert.Equal("Original: from camera.jpg", certain.VerdictTitle);
+        Assert.Single(model.SimilarGroups, g => g.IsUncertain);
+        Assert.Equal(0, model.SelectedSimilarCount);
+        await HeadlessApp.WaitUntilAsync(() => model.SimilarGroups.SelectMany(g => g.Tiles).All(t => t.Thumbnail.Image is not null), "the thumbnails");
+        window.GetVisualDescendants().OfType<TextBlock>().Last(t => t.Text == "Keep" || t.DataContext is DuplicateTile).BringIntoView();
+        await HeadlessApp.CaptureAsync(window, "original-evidence");
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
+    [Fact]
     public Task Settings_change_the_layout_and_the_move_option() => app.RunAsync(async () =>
     {
         var window = Show();

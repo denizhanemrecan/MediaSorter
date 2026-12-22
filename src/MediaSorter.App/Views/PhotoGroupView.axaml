@@ -4,41 +4,49 @@
              xmlns:app="using:MediaSorter.App"
              x:DataType="app:DuplicateGroupView">
     <Border Classes="card" Padding="16,14" Margin="0,0,0,12">
-        <ItemsControl ItemsSource="{Binding Tiles}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <WrapPanel/>
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="app:DuplicateTile">
-                    <Border Classes="tile" Classes.keep="{Binding IsKeep}" Classes.selected="{Binding IsSelected}">
-                        <StackPanel>
-                            <Border Height="150" CornerRadius="5" Background="{StaticResource Bg}" ClipToBounds="True">
-                                <Grid>
-                                    <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource PhotoIcon}" Width="28" Height="28" HorizontalAlignment="Center" Foreground="{StaticResource StrongBorder}"/>
-                                    <Image Source="{Binding Thumbnail.Image}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
-                                </Grid>
-                            </Border>
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding File.Path}"/>
-                            <TextBlock Foreground="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis">
-                                <Run Text="{Binding Resolution, Mode=OneWay}"/>
-                                <Run Text="·"/>
-                                <Run Text="{Binding Size, Mode=OneWay}"/>
-                                <Run Text="{Binding Match, Mode=OneWay}" Foreground="{StaticResource Accent}"/>
-                            </TextBlock>
-                            <TextBlock Text="{Binding Folder}" Foreground="{StaticResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Folder}"/>
-                            <TextBlock Text="{Binding FileInfoText}" Foreground="{StaticResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="damaged" Foreground="{StaticResource Danger}" FontSize="11" IsVisible="{Binding IsDamaged}"/>
-                            <DockPanel Margin="0,8,0,0">
-                                <RadioButton DockPanel.Dock="Left" Content="Keep" IsChecked="{Binding IsKeep}" Foreground="{StaticResource Fg}" VerticalAlignment="Center" Cursor="Hand"/>
-                                <CheckBox Content="Set aside" IsChecked="{Binding IsSelected}" IsVisible="{Binding CanSelect}" Margin="12,0,0,0"
-                                          ToolTip.Tip="Move this one to the Duplicates folder"/>
-                            </DockPanel>
-                        </StackPanel>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <StackPanel>
+            <StackPanel IsVisible="{Binding HasVerdict}" Margin="4,0,0,10">
+                <TextBlock Text="{Binding VerdictTitle}" Foreground="{StaticResource Good}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding HasStrongEvidence}"/>
+                <TextBlock Text="{Binding VerdictTitle}" Foreground="{StaticResource Warn}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding IsUncertain}"/>
+                <TextBlock Text="{Binding VerdictReason}" Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Tiles}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="app:DuplicateTile">
+                        <Border Classes="tile" Classes.keep="{Binding IsKeep}" Classes.selected="{Binding IsSelected}">
+                            <StackPanel>
+                                <Border Height="150" CornerRadius="5" Background="{StaticResource Bg}" ClipToBounds="True">
+                                    <Grid>
+                                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource PhotoIcon}" Width="28" Height="28" HorizontalAlignment="Center" Foreground="{StaticResource StrongBorder}"/>
+                                        <Image Source="{Binding Thumbnail.Image}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding File.Path}"/>
+                                <TextBlock Foreground="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis">
+                                    <Run Text="{Binding Resolution, Mode=OneWay}"/>
+                                    <Run Text="·"/>
+                                    <Run Text="{Binding Size, Mode=OneWay}"/>
+                                    <Run Text="{Binding Match, Mode=OneWay}" Foreground="{StaticResource Accent}"/>
+                                </TextBlock>
+                                <TextBlock Text="{Binding Folder}" Foreground="{StaticResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Folder}"/>
+                                <TextBlock Text="{Binding FileInfoText}" Foreground="{StaticResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding OriginText}" Foreground="{StaticResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis" IsVisible="{Binding Group.HasVerdict}"/>
+                                <TextBlock Text="damaged" Foreground="{StaticResource Danger}" FontSize="11" IsVisible="{Binding IsDamaged}"/>
+                                <DockPanel Margin="0,8,0,0">
+                                    <RadioButton DockPanel.Dock="Left" Content="Keep" IsChecked="{Binding IsKeep}" Foreground="{StaticResource Fg}" VerticalAlignment="Center" Cursor="Hand"/>
+                                    <CheckBox Content="Set aside" IsChecked="{Binding IsSelected}" IsVisible="{Binding CanSelect}" Margin="12,0,0,0"
+                                              ToolTip.Tip="Move this one to the Duplicates folder"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
     </Border>
 </UserControl>

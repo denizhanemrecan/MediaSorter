@@ -189,9 +189,11 @@ static async Task<int> Duplicates(string[] args, CancellationToken ct)
             DuplicateKind.SamePixels => "SAME PICTURE (pixels 100% equal, file info differs)",
             _ => "SIMILAR (check by eye)"
         });
-        Console.WriteLine($"  keep   {Describe(group.Keep)}");
+        if (group.Verdict is { } verdict)
+            Console.WriteLine($"  {(verdict.IsStrong ? "original: strong evidence" : "original: not certain")} ({verdict.Reason})");
+        Console.WriteLine($"  keep   {Describe(group.Keep)}{Origin(group, group.Keep)}");
         foreach (var extra in group.Extras)
-            Console.WriteLine($"  extra  {Describe(extra)}{(group.Kind == DuplicateKind.Similar ? $" {extra.Similarity:P1}" : "")}");
+            Console.WriteLine($"  extra  {Describe(extra)}{(group.Kind == DuplicateKind.Similar ? $" {extra.Similarity:P1}" : "")}{Origin(group, extra)}");
     }
     Console.WriteLine();
     Console.WriteLine($"{report.FilesScanned} files. identical: {report.Exact.Sum(g => g.Extras.Count)} extra in {report.Exact.Count} groups, {report.Exact.Sum(g => g.ExtraBytes) / 1024.0 / 1024.0:N1} MB. " +
@@ -207,6 +209,8 @@ static async Task<int> Duplicates(string[] args, CancellationToken ct)
         Console.Error.WriteLine(error);
     Console.WriteLine($"moved: {result.Succeeded} ok, {result.Failed} failed. journal: {result.JournalPath}");
     return result.Failed == 0 ? 0 : 3;
+
+    static string Origin(DuplicateGroup group, DuplicateFile f) => group.Verdict is null ? "" : $" [{f.Origin.Describe()}]";
 
     static string Describe(DuplicateFile f) =>
         $"{f.Path} ({(f.Width > 0 ? $"{f.Width}x{f.Height}, " : "")}{f.Size / 1024.0:N0} KB{(f.HasCaptureDate ? ", date" : "")}{(f.HasLocation ? ", location" : "")}{(f.IsDamaged ? ", damaged" : "")})";

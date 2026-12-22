@@ -4,8 +4,6 @@ using System.Text.RegularExpressions;
 using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Tools;
-using MetadataExtractor;
-using MetadataExtractor.Formats.Exif;
 
 namespace MediaSorter.Core.Duplicates;
 
@@ -100,6 +98,7 @@ public static partial class DuplicateFinder
             .Where(g => g.Count() > 1)
             .Select(g => g.OrderByDescending(f => f.HasCaptureDate)
                 .ThenByDescending(f => f.HasLocation)
+                .ThenByDescending(f => f.Origin == PhotoOrigin.Camera)
                 .ThenBy(f => CopyNamePattern().IsMatch(Path.GetFileNameWithoutExtension(f.Path)))
                 .ThenByDescending(f => f.Size)
                 .ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
@@ -147,7 +146,7 @@ public static partial class DuplicateFinder
     {
         var photos = distinct
             .OrderBy(p => p.File.IsDamaged)
-            .ThenBy(p => UpscaleNamePattern().IsMatch(Path.GetFileNameWithoutExtension(p.File.Path)))
+            .ThenBy(p => p.File.Origin == PhotoOrigin.Upscaled)
             .ThenByDescending(p => (long)p.File.Width * p.File.Height)
             .ThenBy(p => p.TakenAt is null)
             .ThenByDescending(p => p.File.Size)
@@ -168,18 +167,35 @@ public static partial class DuplicateFinder
             Parallel.For(i + 1, photos.Count, j =>
                 similarity[j] = taken[j] || AreSeparateShots(keep, photos[j]) ? null : keep.Fingerprint.Match(photos[j].Fingerprint));
 
-            var extras = new List<DuplicateFile>();
+            var extras = new List<Photo>();
             for (int j = i + 1; j < photos.Count; j++)
             {
                 if (similarity[j] is not { } s)
                     continue;
                 taken[j] = true;
-                extras.Add(photos[j].File with { Similarity = s });
+                extras.Add(photos[j] with { File = photos[j].File with { Similarity = s } });
             }
             if (extras.Count > 0)
-                groups.Add(new DuplicateGroup(DuplicateKind.Similar, keep.File, extras));
+                groups.Add(ToSimilarGroup(keep, extras));
         }
         return groups;
+    }
+
+    private static DuplicateGroup ToSimilarGroup(Photo best, List<Photo> extras)
+    {
+        var verdict = OriginalVerdict.Judge([best.File, .. extras.Select(p => p.File)]);
+        if (verdict.Original is { } original && original.Path != best.File.Path)
+        {
+            var keep = extras.Single(p => p.File.Path == original.Path);
+            var others = extras.Where(p => p != keep).Prepend(best)
+                .Select(p => (Photo: p, Similarity: AreSeparateShots(keep, p) ? null : keep.Fingerprint.Match(p.Fingerprint)))
+                .ToList();
+            if (others.All(o => o.Similarity is not null))
+                return new DuplicateGroup(DuplicateKind.Similar, keep.File with { Similarity = 1 },
+                    others.Select(o => o.Photo.File with { Similarity = o.Similarity!.Value }).ToList()) { Verdict = verdict };
+            verdict = new OriginalVerdict(null, "not all of these look like the one with complete camera data");
+        }
+        return new DuplicateGroup(DuplicateKind.Similar, best.File, extras.Select(p => p.File).ToList()) { Verdict = verdict };
     }
 
     private static bool AreSeparateShots(Photo a, Photo b) => a.TakenAt is { } x && b.TakenAt is { } y && x != y;
@@ -195,20 +211,9 @@ public static partial class DuplicateFinder
 
         var structure = await HealthChecker.CheckAsync(photo.Path, photo.Type, VerifyOptions.StructureOnly, ct).ConfigureAwait(false);
         bool hasShutterTime = DateResolver.TryFromMetadata(photo.Path, out var date, out var detail) && detail.EndsWith("Date/Time Original", StringComparison.Ordinal);
-        return new Photo(photo with { Width = image.Width, Height = image.Height, IsDamaged = image.HasErrors || structure.IsBroken, HasCaptureDate = hasShutterTime, HasLocation = HasLocation(photo.Path) },
+        var traces = PhotoTraces.Read(photo.Path, photo.Type);
+        return new Photo(photo with { Width = image.Width, Height = image.Height, IsDamaged = image.HasErrors || structure.IsBroken, HasCaptureDate = hasShutterTime, HasLocation = traces.HasLocation, Origin = traces.Origin },
             fingerprint, hasShutterTime ? date : null);
-    }
-
-    private static bool HasLocation(string path)
-    {
-        try
-        {
-            return ImageMetadataReader.ReadMetadata(path).OfType<GpsDirectory>().Any(d => d.GetGeoLocation() is { IsZero: false });
-        }
-        catch (Exception ex) when (ex is ImageProcessingException or IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
     }
 
     private static DuplicateFile? WithType(DuplicateFile file)
@@ -265,7 +270,4 @@ public static partial class DuplicateFinder
 
     [GeneratedRegex(@"(\(\d+\)|[-_ ](copy|kopya)( ?\(\d+\))?|_\d)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CopyNamePattern();
-
-    [GeneratedRegex(@"[-_ ](enhanced|upscaled?)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex UpscaleNamePattern();
 }

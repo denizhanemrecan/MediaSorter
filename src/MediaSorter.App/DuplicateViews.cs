@@ -13,7 +13,19 @@ public sealed partial class DuplicateGroupView : ObservableObject
         Kind = group.Kind;
         Tiles = [new DuplicateTile(group.Keep, this, thumbnails), .. group.Extras.Select(f => new DuplicateTile(f, this, thumbnails))];
         _keep = Tiles[0];
+        if (group.Verdict is { } verdict)
+        {
+            HasStrongEvidence = verdict.IsStrong;
+            VerdictTitle = verdict.Original is { } original ? $"Original: {Path.GetFileName(original.Path)}" : "Original not certain, you choose";
+            VerdictReason = verdict.IsStrong ? $"Strong evidence: {verdict.Reason}." : $"{char.ToUpperInvariant(verdict.Reason[0])}{verdict.Reason[1..]}.";
+        }
     }
+
+    public bool HasStrongEvidence { get; }
+    public bool IsUncertain => HasVerdict && !HasStrongEvidence;
+    public bool HasVerdict => VerdictTitle.Length > 0;
+    public string VerdictTitle { get; } = "";
+    public string VerdictReason { get; } = "";
 
     public string Id { get; } = Guid.NewGuid().ToString("N");
     public DuplicateKind Kind { get; }
@@ -62,6 +74,7 @@ public sealed partial class DuplicateTile(DuplicateFile file, DuplicateGroupView
     public string Size => FormatSize(File.Size);
     public string Resolution => File.Width > 0 ? $"{File.Width}×{File.Height}" : "";
     public string Match => File.Similarity >= 1 ? "" : $"{File.Similarity:P0} alike";
+    public string OriginText => File.Origin.Describe();
     public bool IsDamaged => File.IsDamaged;
     public string FileInfoText => File.Width == 0 ? "" : (File.HasCaptureDate, File.HasLocation) switch
     {

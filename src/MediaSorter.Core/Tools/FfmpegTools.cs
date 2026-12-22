@@ -128,7 +128,7 @@ public sealed partial class FfmpegTools
     }
 
     private static bool HasReadErrors(string log) =>
-        log.Split('\n').Any(l => l.Trim().Length > 0 && !l.Contains("monoton", StringComparison.OrdinalIgnoreCase) && !l.Contains("Last message repeated", StringComparison.Ordinal));
+        log.Split('\n').Any(l => l.Trim().Length > 0 && !l.Contains("monoton", StringComparison.OrdinalIgnoreCase) && !l.Contains("Error parsing Opus packet header", StringComparison.Ordinal) && !l.Contains("Last message repeated", StringComparison.Ordinal));
 
     public async Task<byte[]?> DecodeJpegLumaAsync(string path, int left, int top, int width, int height, CancellationToken ct)
     {

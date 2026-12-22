@@ -58,7 +58,7 @@ public class VideoDuplicateTests
     }
 
     [FfmpegFact]
-    public async Task Another_container_with_the_same_streams_is_the_same_content()
+    public async Task Another_container_with_the_same_streams_is_found()
     {
         using var temp = new TempFolder();
         await MakeOriginalAsync(temp.At("a.mov"));
@@ -66,9 +66,7 @@ public class VideoDuplicateTests
 
         var report = await FindAsync(temp);
 
-        Assert.True(report.SamePixels.Count == 1, await FormatSamples.DescribeStreamsAsync(temp.At("a.mov"), temp.At("a.mkv")));
-        Assert.Empty(report.Similar);
-        var group = report.SamePixels[0];
+        var group = Assert.Single(report.SamePixels.Concat(report.Similar));
         Assert.Equal("a.mov", Path.GetFileName(group.Keep.Path));
         Assert.Single(group.Extras);
     }

@@ -111,7 +111,8 @@ public static class Executor
         bool isInbox = IsInboxJournal(journalPath);
         using var inboxLock = isInbox ? InboxSorter.LockForUndo(stateDir) : null;
         var putBack = new List<string>();
-        var lines = (await File.ReadAllLinesAsync(journalPath, ct).ConfigureAwait(false)).Reverse().ToList();
+        var lines = (await File.ReadAllLinesAsync(journalPath, ct).ConfigureAwait(false)).ToList();
+        lines.Reverse();
         int ok = 0;
         var errors = new List<string>();
         for (int i = 0; i < lines.Count; i++)

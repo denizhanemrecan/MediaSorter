@@ -1,12 +1,17 @@
-Safety fixes. If you use 1.1.0, please update.
+MediaSorter now runs on Windows, Linux and macOS with the same features and the same single screen.
 
-- Undo keeps the copy when the original is missing or its size has changed. In 1.1.0 it could delete the last copy.
-- Two runs in the same second each keep their own undo record.
-- Undo handles file names with unusual characters.
+| System | Download |
+| --- | --- |
+| Windows 10 and 11, x64 | `win-x64.zip` |
+| Linux x64 | `linux-x64.tar.gz` |
+| macOS 12 or later, Apple silicon (beta) | `osx-arm64.zip` |
+| macOS 12 or later, Intel (beta) | `osx-x64.zip` |
 
-New since 0.1.1:
+New since 1.1.1:
 
-- Single-screen app: drop a folder, check the summary, press one button
-- Duplicates screen: exact copies, same picture with different file info, similar photos
-- Phone inbox: new files move into the gallery in the background
-- Set aside groups for screenshots, WhatsApp images and possibly blurry photos
+- Linux package with an app menu entry: unpack it and run `./install.sh`
+- macOS beta: move `MediaSorter.app` to Applications. It is not signed by Apple, so allow it once under System Settings › Privacy & Security
+- Phone inbox also runs in the background on Linux and macOS
+- Thumbnails for formats such as HEIC and TIFF when ffmpeg is installed
+
+The macOS version is built and started automatically for every change, but it has not been used on a personal Mac yet. Please report anything that looks wrong.

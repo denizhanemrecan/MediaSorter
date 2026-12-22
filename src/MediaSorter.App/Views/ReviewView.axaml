@@ -74,8 +74,8 @@
                     <Button DockPanel.Dock="Right" Content="Find duplicates" Margin="16,0,0,0" VerticalAlignment="Center" Command="{Binding FindDuplicatesCommand}"/>
                     <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource DuplicatesIcon}" Width="19" Height="19" Foreground="{StaticResource Accent}" VerticalAlignment="Top" Margin="0,2,14,0"/>
                     <StackPanel>
-                        <TextBlock Text="Duplicate photos" FontSize="15" FontWeight="SemiBold"/>
-                        <TextBlock Text="Finds identical copies and look-alike photos in these folders. Takes a few minutes on a big folder." Classes="hint" FontSize="13"/>
+                        <TextBlock Text="Duplicates" FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock Text="Finds identical copies and look-alike photos and videos in these folders. Takes a few minutes on a big folder." Classes="hint" FontSize="13"/>
                     </StackPanel>
                 </DockPanel>
             </Border>

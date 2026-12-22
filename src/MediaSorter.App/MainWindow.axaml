@@ -27,7 +27,7 @@
                         <TextBlock Text="Start over" Margin="8,0,0,0"/>
                     </StackPanel>
                 </Button>
-                <Button Classes="subtle" Command="{Binding FindDuplicatesCommand}" ToolTip.Tip="Find identical copies and look-alike photos in the chosen folders"
+                <Button Classes="subtle" Command="{Binding FindDuplicatesCommand}" ToolTip.Tip="Find identical copies and look-alike photos and videos in the chosen folders"
                         IsVisible="{Binding CanLookForDuplicates}">
                     <StackPanel Orientation="Horizontal">
                         <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource DuplicatesIcon}" Width="16" Height="16"/>

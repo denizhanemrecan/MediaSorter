@@ -11,8 +11,6 @@ internal sealed record PendingMove(string Source, string Destination, Func<strin
 
 public static class Executor
 {
-    private const string CopyOp = "copy";
-    private const string MoveOp = "move";
     private const string TargetLock = "target";
 
     internal const string InboxJournal = "inbox";
@@ -22,7 +20,7 @@ public static class Executor
         var actionable = plan.Items.Where(i => i.IsActionable).ToList();
         var stateDir = Path.Combine(Path.GetFullPath(plan.Options.TargetRoot), Planner.StateFolder);
         using var runLock = RunLock.Acquire(stateDir, TargetLock);
-        var journalPath = Path.Combine(stateDir, $"journal-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.tsv");
+        var journalPath = NewJournalPath(stateDir);
 
         int ok = 0;
         var errors = new List<string>();
@@ -44,7 +42,7 @@ public static class Executor
                 {
                     await CopyAsync(item.SourcePath, item.Destination!, ct).ConfigureAwait(false);
                 }
-                await journal.WriteLineAsync($"{(item.Action == PlanAction.Move ? MoveOp : CopyOp)}\t{item.SourcePath}\t{item.Destination}").ConfigureAwait(false);
+                await journal.WriteLineAsync(new JournalEntry(item.Action == PlanAction.Move ? JournalEntry.Move : JournalEntry.Copy, item.SourcePath, item.Destination!).Format()).ConfigureAwait(false);
                 await journal.FlushAsync(ct).ConfigureAwait(false);
                 ok++;
             }
@@ -70,7 +68,7 @@ public static class Executor
     {
         var stateDir = Path.Combine(Path.GetFullPath(targetRoot), Planner.StateFolder);
         using var runLock = RunLock.Acquire(stateDir, TargetLock);
-        var journalPath = Path.Combine(stateDir, $"journal-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{journalSuffix}.tsv");
+        var journalPath = NewJournalPath(stateDir, "-" + journalSuffix);
 
         int ok = 0;
         var errors = new List<string>();
@@ -90,7 +88,7 @@ public static class Executor
                 var destination = FreePath.For(moves[i].Destination);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 await VerifiedMove.MoveAsync(source, destination, ct, stagingDirectory).ConfigureAwait(false);
-                await journal.WriteLineAsync($"{MoveOp}\t{source}\t{destination}").ConfigureAwait(false);
+                await journal.WriteLineAsync(new JournalEntry(JournalEntry.Move, source, destination).Format()).ConfigureAwait(false);
                 await journal.FlushAsync(CancellationToken.None).ConfigureAwait(false);
                 ok++;
             }
@@ -118,14 +116,12 @@ public static class Executor
         for (int i = 0; i < lines.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var parts = lines[i].Split('\t');
-            if (parts.Length != 3)
+            if (JournalEntry.Parse(lines[i]) is not var (op, src, dst))
                 continue;
-            var (op, src, dst) = (parts[0], parts[1], parts[2]);
             progress?.Report(new ProgressInfo("Undoing", i, lines.Count, dst));
             try
             {
-                if (op == MoveOp)
+                if (op == JournalEntry.Move)
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(src)!);
                     await VerifiedMove.MoveAsync(dst, src, ct).ConfigureAwait(false);
@@ -133,6 +129,8 @@ public static class Executor
                 }
                 else if (File.Exists(dst))
                 {
+                    if (!OriginalIsIntact(src, dst))
+                        throw new IOException("the original is gone or has changed; the copy was kept");
                     File.Delete(dst);
                 }
                 DeleteEmptyParents(Path.GetDirectoryName(dst)!, targetRoot);
@@ -156,6 +154,22 @@ public static class Executor
         return Directory.Exists(dir)
             ? Directory.EnumerateFiles(dir, "journal-*.tsv").Where(f => IsInboxJournal(f) == inbox).OrderByDescending(f => f, StringComparer.Ordinal).FirstOrDefault()
             : null;
+    }
+
+    private static string NewJournalPath(string stateDirectory, string suffix = "")
+    {
+        for (var at = DateTime.Now; ; at = at.AddMilliseconds(1))
+        {
+            var name = $"journal-{at.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture)}";
+            if (!Directory.EnumerateFiles(stateDirectory, name + "*").Any())
+                return Path.Combine(stateDirectory, name + suffix + ".tsv");
+        }
+    }
+
+    private static bool OriginalIsIntact(string original, string copy)
+    {
+        var info = new FileInfo(original);
+        return info.Exists && info.Length == new FileInfo(copy).Length;
     }
 
     private static bool IsInboxJournal(string path) => path.EndsWith($"-{InboxJournal}.tsv", StringComparison.OrdinalIgnoreCase);
@@ -193,7 +207,7 @@ public static class Executor
         try
         {
             while (dir.Length > stopAt.Length
-                   && dir.StartsWith(stopAt, StringComparison.OrdinalIgnoreCase)
+                   && dir.StartsWith(stopAt, PathRules.Comparison)
                    && Directory.Exists(dir)
                    && !Directory.EnumerateFileSystemEntries(dir).Any())
             {

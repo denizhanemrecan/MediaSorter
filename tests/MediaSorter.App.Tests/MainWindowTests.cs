@@ -166,11 +166,43 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
         await HeadlessApp.CaptureAsync(window, "settings");
 
         var toggles = window.GetVisualDescendants().OfType<CheckBox>().Where(c => c.IsEffectivelyVisible).ToList();
-        toggles[0].IsChecked = true;
+        toggles.First(c => c.Name != "RenameToggle").IsChecked = true;
         Assert.True(model.Move);
         var layouts = window.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible && c.ItemCount == MainViewModel.LayoutOptions.Count);
         layouts.SelectedIndex = layouts.ItemCount - 1;
         Assert.True(model.IsCustomLayout);
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
+    [Fact]
+    public Task Turning_on_names_by_date_updates_the_plan_without_a_new_check() => app.RunAsync(async () =>
+    {
+        using var temp = new TempFolder();
+        temp.Write("Camera/IMG_0001.jpg", SampleMedia.Jpeg(new DateTime(2016, 1, 14, 11, 52, 0)));
+        temp.Write("Camera/IMG_0002.jpg", SampleMedia.Jpeg(seed: 2));
+        var window = Show();
+        var model = window.ViewModel;
+        model.VerifyPhotos = false;
+        model.AddSources([temp.At("Camera")]);
+        await HeadlessApp.WaitUntilAsync(() => model.Screen == AppScreen.Review && !model.IsBusy, "the review");
+        Assert.False(model.IsNamingByDate);
+        var row = model.Rows[0];
+
+        model.OpenSettingsCommand.Execute(null);
+        model.RenameByDate = true;
+        model.NameText = "İş";
+        Assert.Contains("İş 14 Jan 2016 11.52.jpg", model.NameExample);
+        await HeadlessApp.CaptureAsync(window, "settings-names");
+        model.CloseSettingsCommand.Execute(null);
+        await HeadlessApp.WaitUntilAsync(() => !model.IsBusy && model.IsNamingByDate, "the new names");
+        await HeadlessApp.CaptureAsync(window, "review-names");
+        Assert.Same(row, model.Rows[0]);
+        Assert.Contains("1 file has no reliable date", model.NamingNote);
+
+        await model.SortCommand.ExecuteAsync(null);
+        Assert.Equal(["IMG_0002.jpg", "İş 14 Jan 2016 11.52.jpg"],
+            Directory.EnumerateFiles(model.TargetRoot, "*.jpg", SearchOption.AllDirectories).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         window.Close();
         Assert.Empty(HeadlessApp.BindingProblems);
     });

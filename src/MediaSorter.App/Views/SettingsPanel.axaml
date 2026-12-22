@@ -53,6 +53,24 @@
                             <TextBlock Text="{Binding LayoutPreview}" FontFamily="{StaticResource Mono}" FontSize="12" TextWrapping="Wrap"/>
                         </Border>
 
+                        <TextBlock Text="FILE NAMES" Classes="header"/>
+                        <CheckBox x:Name="RenameToggle" IsChecked="{Binding RenameByDate}">
+                            <StackPanel>
+                                <TextBlock Text="Name photos and videos by their date" Classes="optionTitle"/>
+                                <TextBlock Text="Files without a reliable date keep their name. Undo brings the old names back." Classes="hint"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <StackPanel IsVisible="{Binding RenameByDate}" Margin="0,4,0,0">
+                            <ComboBox ItemsSource="{x:Static app:MainViewModel.NameStyles}" SelectedItem="{Binding SelectedNameStyle}"/>
+                            <TextBox Text="{Binding NameText}" MaxLength="{x:Static app:MainViewModel.MaxNameTextLength}" PlaceholderText="Your own text in front (optional)" Margin="0,8,0,0"/>
+                            <CheckBox IsChecked="{Binding NameWithTime}" Margin="0,8,0,0">
+                                <TextBlock Text="Add the time" Classes="optionTitle"/>
+                            </CheckBox>
+                            <Border Background="{StaticResource Surface}" CornerRadius="8" Padding="12,10" Margin="0,8,0,0">
+                                <TextBlock Text="{Binding NameExample}" FontFamily="{StaticResource Mono}" FontSize="12" TextWrapping="Wrap"/>
+                            </Border>
+                        </StackPanel>
+
                         <TextBlock Text="OPTIONS" Classes="header"/>
                         <CheckBox IsChecked="{Binding Move}" IsVisible="{Binding !IsImporting}">
                             <StackPanel>

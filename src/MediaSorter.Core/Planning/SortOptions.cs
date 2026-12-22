@@ -11,6 +11,7 @@ public sealed record SortOptions
     public string OtherFolder { get; init; } = "Other";
     public string JunkFolder { get; init; } = "Junk";
     public string Template { get; init; } = LayoutTemplate.Default;
+    public FileNaming? Naming { get; init; }
     public bool Move { get; init; }
     public bool FixExtensions { get; init; } = true;
     public bool SkipDuplicates { get; init; } = true;

@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -63,8 +63,9 @@ jobs:
       - name: Package and start on macOS
         if: runner.os == 'macOS'
         run: |
-          packaging/package.sh osx-arm64 0.0.0
-          bundle=dist/MediaSorter-v0.0.0-osx-arm64/MediaSorter.app
+          rid=osx-$(uname -m | sed s/x86_64/x64/)
+          packaging/package.sh "$rid" 0.0.0
+          bundle=dist/MediaSorter-v0.0.0-$rid/MediaSorter.app
           codesign --verify --deep "$bundle"
           open "$bundle"
           sleep 10

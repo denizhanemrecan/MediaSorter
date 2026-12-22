@@ -11,21 +11,26 @@ public sealed record SizeReason(string Summary, string Details)
     public static SizeReason Explain(DuplicateFile file, DuplicateFile kept, DuplicateKind kind)
     {
         long difference = file.Size - kept.Size;
+        var notes = file.Video is not null && kept.Video is not null ? VideoSizeReason.DescribeDifferences(file, kept) : "";
         var details = $"This file: {Describe(file)}\nKept one: {Describe(kept)}";
         if (Math.Abs(difference) <= SameSizeTolerance * Math.Max(file.Size, kept.Size))
-            return new("About the same size as the kept one", details);
+            return new($"About the same size as the kept one{notes}", details);
 
         bool larger = difference > 0;
         var cause = FindCause(file, kept, kind, larger);
         if (kind == DuplicateKind.Similar && larger && !file.WasSavedFrom(kept))
             details += "\nA larger file is not always the better one: saving again at a higher quality adds size, not detail.";
-        return new($"{FormatSize(Math.Abs(difference))} {(larger ? "larger" : "smaller")}: {cause}", details);
+        return new($"{FormatSize(Math.Abs(difference))} {(larger ? "larger" : "smaller")}: {cause}{notes}", details);
     }
 
-    public static string DescribeKept(DuplicateFile kept) => string.Join(", ", new[] { kept.Type.Format, DescribeQuality(kept) }.Where(s => s.Length > 0));
+    public static string DescribeKept(DuplicateFile kept) => kept.Video is not null ? VideoSizeReason.DescribeKept(kept) : string.Join(", ", new[] { kept.Type.Format, DescribeQuality(kept) }.Where(s => s.Length > 0));
 
     private static string FindCause(DuplicateFile file, DuplicateFile kept, DuplicateKind kind, bool larger)
     {
+        if (file.Video is not null && kept.Video is not null)
+            return VideoSizeReason.FindCause(file, kept, kind, larger);
+        if (file.Makeup is { } one && kept.Makeup is { } other && one.Pages != other.Pages)
+            return $"holds {one.Pages} pages, the kept one {other.Pages}, and only the first page was compared";
         if (file.Makeup is { } a && kept.Makeup is { } b)
         {
             int sign = larger ? 1 : -1;
@@ -40,6 +45,10 @@ public sealed record SizeReason(string Summary, string Details)
 
     private static string FindPictureCause(DuplicateFile file, DuplicateFile kept, DuplicateKind kind, bool larger)
     {
+        if (RawPhoto.IsRaw(file.Type) != RawPhoto.IsRaw(kept.Type))
+            return RawPhoto.IsRaw(file.Type)
+                ? $"RAW instead of {kept.Type.Format}, which holds the full sensor data"
+                : $"{file.Type.Format} instead of RAW, a finished picture without the full sensor data";
         bool sameFormat = file.Type.Format == kept.Type.Format;
         if (kind == DuplicateKind.SamePixels)
             return $"{(sameFormat ? "packed differently" : $"{file.Type.Format} instead of {kept.Type.Format}")}, the picture is exactly the same";
@@ -78,6 +87,8 @@ public sealed record SizeReason(string Summary, string Details)
 
     private static string Describe(DuplicateFile file)
     {
+        if (file.Video is not null)
+            return $"{VideoSizeReason.Describe(file)}, {FormatSize(file.Size)}";
         var parts = new List<string> { DescribeKept(file), Resolution(file), FormatSize(file.Size) };
         if (file.Makeup is { } makeup)
         {

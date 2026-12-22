@@ -27,7 +27,7 @@ public sealed record SkipReport(string Title, string Body)
         return new SkipReport(title, BodyOf(rows, rows.Count)) { IssuePage = LinkTo(title, rows) };
     }
 
-    private static bool IsForTheDeveloper(SkippedFile file) => file.Reason != SkipReason.NeedsFfmpeg;
+    private static bool IsForTheDeveloper(SkippedFile file) => file.Reason is not (SkipReason.NeedsFfmpeg or SkipReason.NearlyBlank or SkipReason.Empty);
 
     private static Uri LinkTo(string title, List<Row> rows)
     {

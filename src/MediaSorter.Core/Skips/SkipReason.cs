@@ -23,7 +23,9 @@ public enum SkipReason
     NeedsFfmpeg,
     Link,
     OnlineOnly,
-    NothingUsable
+    NothingUsable,
+    NearlyBlank,
+    Empty
 }
 
 public sealed class SkipException(SkipReason reason) : IOException(reason.Describe())
@@ -60,6 +62,8 @@ public static class SkipReasons
         SkipReason.Link => "links to another place are not followed",
         SkipReason.OnlineOnly => "only online; download first",
         SkipReason.NothingUsable => "nothing usable was found inside",
+        SkipReason.NearlyBlank => "the picture is nearly blank",
+        SkipReason.Empty => "the file is empty",
         _ => "something unexpected went wrong"
     };
 

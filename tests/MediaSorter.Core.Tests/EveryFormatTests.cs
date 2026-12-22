@@ -1,4 +1,5 @@
 using MediaSorter.Core.Analysis;
+using MediaSorter.Core.Duplicates;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Recovery;
 using MediaSorter.Core.Skips;
@@ -118,6 +119,22 @@ public class EveryFormatTests
         Assert.Equal(SkipReason.InUse, skipped.Reason);
         Assert.True(SkipReport.IsUseful([skipped with { Type = FileTypeDetector.Detect(path), Reason = SkipReason.PictureUnreadable }]));
         Assert.Contains(format, SkipReport.Create([skipped with { Type = FileTypeDetector.Detect(path) }]).Body);
+    }
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public async Task Tells_why_its_copies_were_not_compared_when_in_use(string format)
+    {
+        using var temp = new TempFolder();
+        var sample = Sample(format);
+        var busy = temp.Write("in/busy" + Path.GetExtension(sample), File.ReadAllBytes(sample));
+        temp.Write("in/copy" + Path.GetExtension(sample), File.ReadAllBytes(sample));
+        DuplicateReport report;
+        using (new FileStream(busy, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            report = await DuplicateFinder.FindAsync(new DuplicateOptions { Sources = [temp.At("in")], TargetRoot = temp.At("in"), FindSimilar = false }, null, CancellationToken.None);
+
+        Assert.Equal((busy, SkipReason.InUse), (Assert.Single(report.Skipped).Path, report.Skipped[0].Reason));
+        Assert.Empty(report.Exact);
     }
 
     private static void Expect(string format, FormatFeature feature, bool works)

@@ -1,4 +1,5 @@
 using MediaSorter.Core.Analysis;
+using MediaSorter.Core.Skips;
 
 namespace MediaSorter.Core.Duplicates;
 
@@ -23,7 +24,13 @@ public sealed record DuplicateFile(string Path, string Root, long Size, DateTime
     bool HasCaptureDate = false, bool HasLocation = false, PhotoOrigin Origin = PhotoOrigin.Unknown)
 {
     public PhotoMakeup? Makeup { get; init; }
+    public VideoInfo? Video { get; init; }
     public IReadOnlyList<string> SavedFrom { get; init; } = [];
+
+    public bool HoldsLessThan(DuplicateFile other) =>
+        Video is { } video && other.Video is { } otherVideo
+            ? video.IsShorterThan(otherVideo)
+            : Makeup is { } makeup && other.Makeup is { } otherMakeup && makeup.Pages < otherMakeup.Pages;
 
     public bool WasSavedFrom(DuplicateFile other) => SavedFrom.Contains(other.Path);
 
@@ -47,4 +54,5 @@ public sealed record DuplicateReport(IReadOnlyList<DuplicateGroup> Exact, IReadO
     string? SimilarSkippedReason = null)
 {
     public IReadOnlyList<DuplicateGroup> SamePixels { get; init; } = [];
+    public IReadOnlyList<SkippedFile> Skipped { get; init; } = [];
 }

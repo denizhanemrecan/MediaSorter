@@ -128,6 +128,32 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
     });
 
     [Fact]
+    public Task Look_alike_videos_show_a_frame_the_length_and_the_size_reason() => app.RunAsync(async () =>
+    {
+        using var temp = new TempFolder();
+        var window = Show();
+        var model = window.ViewModel;
+        if (model.Ffmpeg is not { } ffmpeg)
+            return;
+        temp.Folder("Camera");
+        await ffmpeg.RunFfmpegAsync(["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=4", "-f", "lavfi", "-i", "sine=duration=4", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac",
+            "-metadata", "com.apple.quicktime.make=Apple", "-metadata", "com.apple.quicktime.model=iPhone 13", "-movflags", "use_metadata_tags", "-fflags", "+bitexact", temp.At("Camera", "IMG_0001.mov")], CancellationToken.None);
+        await ffmpeg.RunFfmpegAsync(["-v", "error", "-i", temp.At("Camera", "IMG_0001.mov"), "-vf", "scale=640:360", "-c:v", "mpeg4", "-b:v", "300k", "-map_metadata", "-1", "-fflags", "+bitexact",
+            temp.At("Camera", "VID-20230226-WA0001.mp4")], CancellationToken.None);
+        model.Sources.Add(temp.At("Camera"));
+        await model.FindDuplicatesCommand.ExecuteAsync(null);
+
+        var group = Assert.Single(model.SimilarGroups);
+        Assert.Equal("Original: IMG_0001.mov", group.VerdictTitle);
+        Assert.Equal("1280×720 · 0:04", group.Tiles.Single(t => t.IsKeep).Resolution);
+        Assert.Contains("fewer pixels", group.Tiles.Single(t => !t.IsKeep).SizeText);
+        await HeadlessApp.WaitUntilAsync(() => group.Tiles.All(t => t.Thumbnail.Image is not null), "the video frames");
+        await HeadlessApp.CaptureAsync(window, "look-alike-videos");
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
+    [Fact]
     public Task Copies_are_deleted_only_after_the_warning_is_confirmed() => app.RunAsync(async () =>
     {
         using var temp = new TempFolder();

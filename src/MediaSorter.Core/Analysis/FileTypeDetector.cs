@@ -147,6 +147,9 @@ public static class FileTypeDetector
         return FileType.Unknown;
     }
 
+    public static IReadOnlyCollection<string> KnownExtensions { get; } =
+        EquivalentExtensions.Values.SelectMany(group => group).Concat(MediaExtensions).Concat(RawTiffExtensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     public static bool HasMediaExtension(string path)
     {
         var ext = Path.GetExtension(path);

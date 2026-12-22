@@ -27,7 +27,7 @@ public sealed partial record PhotoTraces(PhotoOrigin Origin, bool HasLocation)
 
     private static PhotoOrigin FindOrigin(string name, FileType type, IReadOnlyList<MetadataExtractor.Directory> metadata)
     {
-        if (UpscaleName().IsMatch(name))
+        if (IsUpscaleName(name))
             return PhotoOrigin.Upscaled;
 
         var main = metadata.OfType<ExifIfd0Directory>().ToList();
@@ -37,12 +37,16 @@ public sealed partial record PhotoTraces(PhotoOrigin Origin, bool HasLocation)
 
         if (WasSavedByEditor(main, metadata) || WasSavedAfterTheShot(main, shot) || IsAppleEdit(make, name))
             return PhotoOrigin.Edited;
+        if (RawPhoto.IsRaw(type))
+            return PhotoOrigin.Camera;
         if (make is not null && hasModel)
             return HasMakerNote(shot, metadata) && (type.Format != "JPEG" || metadata.OfType<ExifThumbnailDirectory>().Any())
                 ? PhotoOrigin.Camera
                 : PhotoOrigin.PartialCameraInfo;
         return ClutterDetector.FromPath(name) == ClutterKind.WhatsApp ? PhotoOrigin.WhatsApp : PhotoOrigin.Unknown;
     }
+
+    internal static bool IsUpscaleName(string name) => UpscaleName().IsMatch(name);
 
     private static bool WasSavedByEditor(List<ExifIfd0Directory> main, IReadOnlyList<MetadataExtractor.Directory> metadata) =>
         main.Select(d => d.GetString(ExifDirectoryBase.TagSoftware))
@@ -62,7 +66,7 @@ public sealed partial record PhotoTraces(PhotoOrigin Origin, bool HasLocation)
         return false;
     }
 
-    private static bool IsAppleEdit(string? make, string name) =>
+    internal static bool IsAppleEdit(string? make, string name) =>
         string.Equals(make?.Trim(), "Apple", StringComparison.OrdinalIgnoreCase) && AppleEditName().IsMatch(name);
 
     private static bool HasMakerNote(List<ExifSubIfdDirectory> shot, IReadOnlyList<MetadataExtractor.Directory> metadata) =>

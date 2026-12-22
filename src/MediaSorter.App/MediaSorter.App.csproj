@@ -4,7 +4,15 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <AssemblyName>MediaSorter</AssemblyName>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <StartupObject>MediaSorter.App.Program</StartupObject>
+    <Product>MediaSorter</Product>
+    <Company>Dystopia Games</Company>
+    <Version>1.1.0</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
   </ItemGroup>

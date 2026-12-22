@@ -1,8 +1,10 @@
-using System.IO;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
+using System.Windows;
 using System.Windows.Data;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaSorter.Core.Analysis;
@@ -13,20 +15,40 @@ using Microsoft.Win32;
 
 namespace MediaSorter.App;
 
+public sealed record LayoutOption(string Label, string? Template)
+{
+    public bool IsCustom => Template is null;
+    public override string ToString() => Label;
+}
+
 public sealed partial class MainViewModel : ObservableObject
 {
-    public static readonly string[] Filters = ["All", "Gallery", "Broken", "Duplicates", "Skipped"];
+    public static readonly int[] Rotations = [0, 90, 180, 270];
 
+    public static readonly IReadOnlyList<LayoutOption> LayoutOptions =
+    [
+        new("Year › Photos / Videos › Month", LayoutTemplate.Default),
+        new("Taken / Modified › Year › Photos / Videos › Month", LayoutTemplate.BySource),
+        new("Gallery: Photos / Videos › Year › Month", LayoutTemplate.KindFirst),
+        new("Year › Month › Photos / Videos", "{Year}/{Month}/{Kind}"),
+        new("Year › Photos / Videos", "{Year}/{Kind}"),
+        new("Custom…", null)
+    ];
+
+    private static readonly DateTime PreviewDate = new(2008, 3, 14);
+
+    private readonly Dispatcher _dispatcher = Application.Current.Dispatcher;
     private CancellationTokenSource? _cts;
     private SortPlan? _plan;
 
     public MainViewModel()
     {
         RowsView = CollectionViewSource.GetDefaultView(Rows);
-        RowsView.Filter = o => o is PlanRow row && Matches(row);
+        RowsView.Filter = o => o is PlanRow row && IsVisible(row);
+        WireFlow();
         Ffmpeg = FfmpegTools.Locate();
         Log(Ffmpeg is null
-            ? "ffmpeg/ffprobe not found: deep verify and recovery are disabled. Install ffmpeg (winget install Gyan.FFmpeg) and restart."
+            ? "ffmpeg/ffprobe not found: photo verification and recovery are disabled. Install ffmpeg (winget install Gyan.FFmpeg) and restart."
             : $"ffmpeg: {Ffmpeg.Ffmpeg}");
     }
 
@@ -35,38 +57,57 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<PlanRow> Rows { get; } = [];
     public ObservableCollection<string> LogLines { get; } = [];
     public ICollectionView RowsView { get; }
-    public IReadOnlyList<string> TemplatePresets => LayoutTemplate.Presets;
     public string TemplateHelp => "Tokens: " + string.Join(" ", LayoutTemplate.Tokens);
 
     [ObservableProperty] private string? _selectedSource;
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(AnalyzeCommand))] private string _targetRoot = "";
-    [ObservableProperty] private string _template = LayoutTemplate.Default;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCustomLayout), nameof(Template), nameof(LayoutPreview))]
+    private LayoutOption _selectedLayout = LayoutOptions[0];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Template), nameof(LayoutPreview))]
+    private string _customTemplate = LayoutTemplate.Default;
+
     [ObservableProperty] private bool _move;
     [ObservableProperty] private bool _fixExtensions = true;
     [ObservableProperty] private bool _skipDuplicates = true;
     [ObservableProperty] private bool _includeUnknown;
-    [ObservableProperty] private bool _deepVerify;
+    [ObservableProperty] private bool _deepVerify = true;
     [ObservableProperty] private bool _verifyPhotos = true;
-    [ObservableProperty] private string _filter = "All";
     [ObservableProperty] private int _recoveryRotation;
-
-    public static readonly int[] Rotations = [0, 90, 180, 270];
-    [ObservableProperty] private string _status = "Add source folders and pick a target.";
+    [ObservableProperty] private string _status = "Drop folders to begin.";
     [ObservableProperty] private string _summary = "";
     [ObservableProperty] private double _progressValue;
     [ObservableProperty] private bool _progressIndeterminate;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(AnalyzeCommand), nameof(ExecuteCommand), nameof(UndoCommand), nameof(RecoverBrokenCommand), nameof(CancelCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AnalyzeCommand), nameof(ExecuteCommand), nameof(UndoCommand), nameof(RecoverBrokenCommand), nameof(CancelCommand), nameof(SortCommand),
+        nameof(FixExtensionsInPlaceCommand), nameof(SplitMixedCommand), nameof(ExtractHiddenJpegsCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ExecuteCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExecuteCommand), nameof(SortCommand))]
     private bool _planReady;
 
-    partial void OnFilterChanged(string value) => RowsView.Refresh();
+    public bool IsCustomLayout => SelectedLayout.IsCustom;
+    public string Template => SelectedLayout.Template ?? CustomTemplate;
 
-    partial void OnTemplateChanged(string value) => InvalidatePlan();
+    public string LayoutPreview
+    {
+        get
+        {
+            if (LayoutTemplate.Validate(Template) is { } error)
+                return error;
+            var photo = Path.Combine("Gallery", LayoutTemplate.Expand(Template, PreviewDate, MediaKind.Photo, DateSource.Metadata, "JPEG"), "IMG_0001.jpg");
+            var video = Path.Combine("Gallery", LayoutTemplate.Expand(Template, PreviewDate, MediaKind.Video, DateSource.Metadata, "MP4"), "VID_0002.mp4");
+            return photo + "\n" + video;
+        }
+    }
+
+    partial void OnSelectedLayoutChanged(LayoutOption value) => InvalidatePlan();
+    partial void OnCustomTemplateChanged(string value) => InvalidatePlan();
     partial void OnMoveChanged(bool value) => InvalidatePlan();
     partial void OnFixExtensionsChanged(bool value) => InvalidatePlan();
     partial void OnSkipDuplicatesChanged(bool value) => InvalidatePlan();
@@ -74,6 +115,20 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnVerifyPhotosChanged(bool value) => InvalidatePlan();
     partial void OnDeepVerifyChanged(bool value) => InvalidatePlan();
     partial void OnTargetRootChanged(string value) => InvalidatePlan();
+
+    public void ApplyCommandLine(string[] args)
+    {
+        var folders = new List<string>();
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i].Equals("--target", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                TargetRoot = args[++i];
+            else if (Directory.Exists(args[i]))
+                folders.Add(args[i]);
+        }
+        if (folders.Count > 0)
+            AddSources(folders);
+    }
 
     [RelayCommand]
     private void AddSource()
@@ -121,17 +176,25 @@ public sealed partial class MainViewModel : ObservableObject
             Log(error);
             return;
         }
+        if (IsInside(TargetRoot, Sources))
+            Log("Note: the target is inside a source folder. Its Gallery/Broken/Recovered folders are skipped, anything else in it is scanned.");
+
         var options = BuildOptions();
-        var plan = await Task.Run(() => new Planner().BuildAsync(options, ProgressReporter(), ct), ct);
+        var progress = ProgressReporter();
+        var planner = new Planner();
+        var plan = await Task.Run(() => planner.BuildAsync(options, progress, ct), ct);
 
         Rows.Clear();
         foreach (var item in plan.Items)
-            Rows.Add(new PlanRow(item, options.TargetRoot));
+            Rows.Add(new PlanRow(item, options.TargetRoot) { IsKept = _keptInGallery.Contains(item.SourcePath) });
+        _planner = planner;
         _plan = plan;
         PlanReady = plan.Items.Any(i => i.IsActionable);
 
-        Summary = $"{plan.Count(PlanCategory.Gallery)} to gallery  ·  {plan.Count(PlanCategory.Broken)} broken  ·  " +
+        Summary = $"{plan.Count(PlanCategory.Gallery)} to gallery  ·  {plan.Count(PlanCategory.SetAside)} set aside  ·  {plan.Count(PlanCategory.Broken)} broken  ·  " +
                   $"{plan.Count(PlanAction.SkipDuplicate)} duplicates  ·  {plan.Count(PlanAction.SkipUnknown)} skipped  ·  " +
+                  $"{plan.Count(Defect.WrongExtension)} wrong ext  ·  {plan.Count(Defect.Concatenated)} mixed  ·  " +
+                  $"{plan.Count(Defect.HiddenJpeg)} hidden JPEGs  ·  {plan.Count(Defect.Filled) + plan.Count(Defect.Noise)} junk  ·  " +
                   $"{plan.ActionableBytes / 1024.0 / 1024.0:N0} MB";
         Log($"Plan: {Summary}");
         Status = "Review the plan, then press " + (Move ? "Move" : "Copy") + ".";
@@ -142,10 +205,12 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanExecute))]
     private Task Execute() => RunBusy(Move ? "Moving" : "Copying", async ct =>
     {
-        var result = await Task.Run(() => Executor.ExecuteAsync(_plan!, ProgressReporter(), ct), ct);
+        var progress = ProgressReporter();
+        var result = await Task.Run(() => Executor.ExecuteAsync(_plan!, progress, ct), ct);
         foreach (var error in result.Errors)
             Log(error);
         Log($"Done: {result.Succeeded} ok, {result.Failed} failed. Undo journal: {result.JournalPath}");
+        CompletedCount = result.Succeeded;
         Status = $"Done: {result.Succeeded} files {(Move ? "moved" : "copied")}.";
         PlanReady = false;
     });
@@ -161,7 +226,8 @@ public sealed partial class MainViewModel : ObservableObject
             Log("Nothing to undo in this target.");
             return;
         }
-        var result = await Task.Run(() => Executor.UndoAsync(journal, ProgressReporter(), ct), ct);
+        var progress = ProgressReporter();
+        var result = await Task.Run(() => Executor.UndoAsync(journal, progress, ct), ct);
         foreach (var error in result.Errors)
             Log(error);
         Log($"Undo: {result.Succeeded} reverted, {result.Failed} failed ({Path.GetFileName(journal)}).");
@@ -177,14 +243,14 @@ public sealed partial class MainViewModel : ObservableObject
         var targets = Rows.Where(r => r.IsRecoverable).ToList();
         var photos = targets.Where(r => r.Item.Media.Type.Kind == MediaKind.Photo).ToList();
         var videos = targets.Where(r => r.Item.Media.Type.Kind == MediaKind.Video).ToList();
-        var ui = new Progress<Action>(a => a());
         int done = 0, salvaged = 0;
 
         void Finished(PlanRow row, bool success, string message)
         {
             int n = Interlocked.Increment(ref done);
-            if (success) Interlocked.Increment(ref salvaged);
-            ((IProgress<Action>)ui).Report(() =>
+            if (success)
+                Interlocked.Increment(ref salvaged);
+            OnUi(() =>
             {
                 row.Recovery = success ? message : "nothing: " + message;
                 ProgressIndeterminate = false;
@@ -208,6 +274,8 @@ public sealed partial class MainViewModel : ObservableObject
         }), ct);
 
         var videoRecovery = new VideoRecovery(Ffmpeg!);
+        var videoLog = new Progress<string>(Log);
+        var videoOptions = new RecoveryOptions { RotateClockwise = RecoveryRotation };
         foreach (var row in videos)
         {
             Log($"--- {row.FileName}");
@@ -215,7 +283,7 @@ public sealed partial class MainViewModel : ObservableObject
             var output = Path.Combine(outDir, "Videos", Path.GetFileNameWithoutExtension(input) + "_recovered.mp4");
             try
             {
-                var result = await Task.Run(() => videoRecovery.RecoverAsync(input, output, new RecoveryOptions { RotateClockwise = RecoveryRotation }, new Progress<string>(Log), ct), ct);
+                var result = await Task.Run(() => videoRecovery.RecoverAsync(input, output, videoOptions, videoLog, ct), ct);
                 Finished(row, result.Success, result.Success ? "video rebuilt" : result.Message);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -228,6 +296,63 @@ public sealed partial class MainViewModel : ObservableObject
         Log($"Recovery: {salvaged:N0} of {targets.Count:N0} files gave something back. Output: {outDir}");
         Status = $"Recovery finished: {salvaged:N0} / {targets.Count:N0} salvaged. Output: {outDir}";
     });
+
+    private bool CanFixExtensions() => !IsBusy && _plan is not null && Rows.Any(r => r.Defect == Defect.WrongExtension);
+
+    [RelayCommand(CanExecute = nameof(CanFixExtensions))]
+    private Task FixExtensionsInPlace() => RunBusy("Renaming", async ct =>
+    {
+        var progress = ProgressReporter();
+        var result = await Task.Run(() => Executor.FixExtensionsInPlaceAsync(_plan!, progress, ct), ct);
+        foreach (var error in result.Errors)
+            Log(error);
+        Log($"Extensions fixed in place: {result.Succeeded} ok, {result.Failed} failed. Undo journal: {result.JournalPath}");
+        Status = $"{result.Succeeded} extensions fixed. Analyze again to refresh the plan.";
+        InvalidatePlan();
+    });
+
+    private bool CanSplitMixed() => !IsBusy && Rows.Any(r => r.Defect == Defect.Concatenated);
+
+    [RelayCommand(CanExecute = nameof(CanSplitMixed))]
+    private Task SplitMixed() => RunSalvage("Splitting", r => r.Defect == Defect.Concatenated, "Mixed", async (row, outDir, ct) =>
+    {
+        var split = await ConcatenationSplitter.SplitAsync(row.Item.Media, outDir, ct);
+        return $"split: {Path.GetFileName(split.Media)} + {Path.GetFileName(split.Remainder)}";
+    });
+
+    private bool CanExtractHidden() => !IsBusy && Rows.Any(r => r.Item.Media.EmbeddedJpegs > 0);
+
+    [RelayCommand(CanExecute = nameof(CanExtractHidden))]
+    private Task ExtractHiddenJpegs() => RunSalvage("Extracting", r => r.Item.Media.EmbeddedJpegs > 0, "Hidden JPEGs", async (row, outDir, ct) =>
+    {
+        var outputs = await EmbeddedJpeg.ExtractAsync(row.SourcePath, outDir, ct);
+        return $"{outputs.Count} JPEG(s) extracted";
+    });
+
+    private Task RunSalvage(string stage, Func<PlanRow, bool> applies, string folder, Func<PlanRow, string, CancellationToken, Task<string>> salvage) =>
+        RunBusy(stage, async ct =>
+        {
+            var outDir = Path.Combine(TargetRoot, Planner.RecoveredFolder, folder);
+            var targets = Rows.Where(applies).ToList();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var row = targets[i];
+                Status = $"{stage} {i + 1:N0} / {targets.Count:N0}";
+                ProgressIndeterminate = false;
+                ProgressValue = (double)(i + 1) / targets.Count;
+                try
+                {
+                    row.Recovery = await Task.Run(() => salvage(row, outDir, ct), ct);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    row.Recovery = "failed: " + ex.Message;
+                    Log($"{row.FileName}: {ex.Message}");
+                }
+            }
+            Log($"{stage}: {targets.Count:N0} files processed. Output: {outDir}");
+            Status = $"{stage} finished. Output: {outDir}";
+        });
 
     private static string InputOf(PlanRow row) => File.Exists(row.Item.Destination) ? row.Item.Destination! : row.SourcePath;
 
@@ -247,6 +372,9 @@ public sealed partial class MainViewModel : ObservableObject
         IncludeUnknown = IncludeUnknown,
         DeepVerifyVideos = DeepVerify && Ffmpeg is not null,
         VerifyPhotosByDecoding = VerifyPhotos && Ffmpeg is not null,
+        DetectClutter = true,
+        SetAside = _setAsideKinds.ToHashSet(),
+        KeepInGallery = _keptInGallery.ToHashSet(StringComparer.OrdinalIgnoreCase),
         FfmpegDirectory = Ffmpeg is null ? null : Path.GetDirectoryName(Ffmpeg.Ffmpeg)
     };
 
@@ -269,6 +397,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Status = "Error: " + ex.Message;
             Log(ex.ToString());
+            CrashLog.Write(ex);
         }
         finally
         {
@@ -278,6 +407,9 @@ public sealed partial class MainViewModel : ObservableObject
             _cts.Dispose();
             _cts = null;
             RecoverBrokenCommand.NotifyCanExecuteChanged();
+            FixExtensionsInPlaceCommand.NotifyCanExecuteChanged();
+            SplitMixedCommand.NotifyCanExecuteChanged();
+            ExtractHiddenJpegsCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -297,19 +429,26 @@ public sealed partial class MainViewModel : ObservableObject
         Status = "Settings changed: analyze again.";
     }
 
-    private bool Matches(PlanRow row) => Filter switch
+    private static bool IsInside(string target, IEnumerable<string> sources)
     {
-        "Gallery" => row.Item.IsActionable && row.Item.Category == PlanCategory.Gallery,
-        "Broken" => row.IsBroken,
-        "Duplicates" => row.Item.Action == PlanAction.SkipDuplicate,
-        "Skipped" => row.Item.Action is PlanAction.SkipUnknown or PlanAction.SkipError,
-        _ => true
-    };
+        if (string.IsNullOrWhiteSpace(target))
+            return false;
+        var t = Path.TrimEndingDirectorySeparator(Path.GetFullPath(target)) + Path.DirectorySeparatorChar;
+        return sources.Any(s => t.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(s)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+    }
 
-    private void Log(string message)
+    private void OnUi(Action action)
+    {
+        if (_dispatcher.CheckAccess())
+            action();
+        else
+            _dispatcher.BeginInvoke(action);
+    }
+
+    private void Log(string message) => OnUi(() =>
     {
         LogLines.Add($"{DateTime.Now:HH:mm:ss}  {message}");
         if (LogLines.Count > 2000)
             LogLines.RemoveAt(0);
-    }
+    });
 }

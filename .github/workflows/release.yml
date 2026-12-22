@@ -7,17 +7,30 @@ on:
 permissions:
   contents: write
 
+env:
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+
 jobs:
-  release:
-    runs-on: windows-latest
+  package:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: macos-latest, rid: osx-arm64 }
+          - { os: macos-latest, rid: osx-x64 }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
       - name: Test
-        run: dotnet test tests/MediaSorter.Core.Tests -c Release
-      - name: Publish
+        run: |
+          dotnet test tests/MediaSorter.Core.Tests -c Release
+          dotnet test tests/MediaSorter.App.Tests -c Release
+      - name: Package for Windows
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $name = "MediaSorter-${{ github.ref_name }}-win-x64"
@@ -26,10 +39,27 @@ jobs:
           dotnet publish src/MediaSorter.Cli -c Release -r win-x64 --self-contained -o "$out/cli"
           New-Item -ItemType Directory "$out/tools" | Out-Null
           Copy-Item tools/download-models.ps1 "$out/tools/"
-          Copy-Item README.md "$out/"
-          if (Test-Path LICENSE) { Copy-Item LICENSE "$out/" }
+          Copy-Item README.md, LICENSE, THIRD-PARTY-NOTICES.md "$out/"
           Compress-Archive -Path "$out" -DestinationPath "dist/$name.zip"
+      - name: Package for Linux and macOS
+        if: runner.os != 'Windows'
+        run: packaging/package.sh ${{ matrix.rid }} ${{ github.ref_name }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.rid }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          files: dist/*
           generate_release_notes: true

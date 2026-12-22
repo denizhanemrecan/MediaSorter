@@ -55,9 +55,13 @@ jobs:
       - name: Build
         run: dotnet build MediaSorter.sln -c Release
       - name: Test Core and CLI
-        run: dotnet test tests/MediaSorter.Core.Tests -c Release --no-build --logger "console;verbosity=normal"
+        run: dotnet test tests/MediaSorter.Core.Tests -c Release --no-build --logger "console;verbosity=normal" --logger trx --results-directory results
       - name: Test the app
-        run: dotnet test tests/MediaSorter.App.Tests -c Release --no-build --logger "console;verbosity=normal"
+        run: dotnet test tests/MediaSorter.App.Tests -c Release --no-build --logger "console;verbosity=normal" --logger trx --results-directory results
+      - name: Name the failed tests
+        if: failure()
+        shell: bash
+        run: python3 tools/failed_tests.py results || python tools/failed_tests.py results
       - name: Package and start on Linux
         if: runner.os == 'Linux'
         run: |

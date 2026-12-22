@@ -40,7 +40,18 @@ jobs:
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
       - name: Install FFmpeg on macOS
         if: runner.os == 'macOS'
-        run: brew install ffmpeg
+        run: |
+          tools="$RUNNER_TEMP/ffmpeg"
+          mkdir -p "$tools" && cd "$tools"
+          for name in ffmpeg ffprobe; do
+            curl -fsSL --retry 3 "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/$name-darwin-x64.gz" | gunzip > "$name"
+          done
+          shasum -a 256 -c <<'SUMS'
+          ebdddc936f61e14049a2d4b549a412b8a40deeff6540e58a9f2a2da9e6b18894  ffmpeg
+          fa3add0ce901f7241abe0dfc0155d958fc834aca3f8ce61f87cc712ae669c1e0  ffprobe
+          SUMS
+          chmod +x ffmpeg ffprobe
+          echo "$tools" >> "$GITHUB_PATH"
       - name: Build
         run: dotnet build MediaSorter.sln -c Release
       - name: Test Core and CLI

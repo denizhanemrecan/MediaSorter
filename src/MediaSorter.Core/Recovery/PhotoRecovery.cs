@@ -134,7 +134,7 @@ public sealed class PhotoRecovery(FfmpegTools ffmpeg)
         var picture = Path.Combine(tempDir, "picture.png");
         if (await ffmpeg.DecodeDamagedAsync(whole, type.Format, picture, ct).ConfigureAwait(false) is not { } decoded)
         {
-            notes.Add($"no picture data left to read in this {type.Format}");
+            notes.Add($"no readable picture left in this {type.Format}, or this FFmpeg build can't read it");
             return;
         }
 

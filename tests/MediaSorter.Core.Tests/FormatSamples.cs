@@ -6,14 +6,14 @@ namespace MediaSorter.Core.Tests;
 
 internal sealed class FormatSamples(TempFolder temp)
 {
-    private static readonly string[] TiffRaws = ["nef", "nrw", "arw", "srf", "sr2", "dng", "pef", "srw", "erf", "kdc", "3fr", "cr2", "rw2", "orf"];
+    private static readonly string[] TiffRaws = ["nef", "nrw", "arw", "srf", "sr2", "dng", "pef", "srw", "erf", "kdc", "3fr", "cr2", "rw2", "orf", "dcr", "mef", "mos", "iiq", "raw", "rwl"];
 
     private static readonly (string Format, string[] Extensions)[] Formats =
     [
         ("JPEG", ["jpg", "jpeg", "jpe", "jfif"]), ("PNG", ["png"]), ("GIF", ["gif"]), ("WEBP", ["webp"]), ("BMP", ["bmp"]), ("TIFF", ["tif", "tiff"]),
-        ("HEIC", ["heic", "heif", "hif"]), ("AVIF", ["avif"]), ("RAW", [.. TiffRaws, "raf"]), ("CR3", ["cr3"]),
-        ("MOV", ["mov", "qt"]), ("MP4", ["mp4"]), ("M4V", ["m4v"]), ("3GP", ["3gp", "3g2", "3gpp"]), ("AVI", ["avi"]), ("MKV", ["mkv"]), ("WEBM", ["webm"]),
-        ("ASF", ["wmv", "asf"]), ("FLV", ["flv"]), ("MPEG-PS", ["mpg", "mpeg", "vob"]), ("MPEG-TS", ["ts"]), ("M2TS", ["m2ts", "mts"])
+        ("HEIC", ["heic", "heif", "hif"]), ("AVIF", ["avif"]), ("JXL", ["jxl"]), ("RAW", [.. TiffRaws, "raf"]), ("CR3", ["cr3"]),
+        ("MOV", ["mov", "qt"]), ("MP4", ["mp4"]), ("M4V", ["m4v"]), ("3GP", ["3gp", "3g2", "3gpp"]), ("AVI", ["avi", "divx"]), ("MKV", ["mkv"]), ("WEBM", ["webm"]),
+        ("ASF", ["wmv", "asf"]), ("FLV", ["flv"]), ("MPEG-PS", ["mpg", "mpeg", "vob", "mpe", "mod"]), ("MPEG-TS", ["ts", "m2t", "tod"]), ("M2TS", ["m2ts", "mts"])
     ];
 
     public static (string Format, string Sample) For(string extension)
@@ -46,6 +46,13 @@ internal sealed class FormatSamples(TempFolder temp)
             case "avif":
                 await RunAsync([.. input, "-c:v", "libaom-av1", "-crf", "10", "-cpu-used", "8", "-still-picture", "1", "-pix_fmt", "yuv420p", path]);
                 break;
+            case "jxl" when !await EncodesJpegXlAsync():
+                File.WriteAllBytes(path, [.. File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Samples", "sample.jxl")), half ? (byte)1 : (byte)0]);
+                break;
+            case "jxl":
+                await RunAsync([.. input, "-c:v", "libjxl", "-distance", "1", path]);
+                File.WriteAllBytes(path, [.. Box("JXL ", [0x0D, 0x0A, 0x87, 0x0A]), .. Box("ftyp", [.. "jxl "u8, 0, 0, 0, 0, .. "jxl "u8]), .. Box("jxlc", File.ReadAllBytes(path))]);
+                break;
             case "raf" or "cr3":
             case var raw when TiffRaws.Contains(raw):
                 await RunAsync([.. input, "-q:v", "2", path + ".jpg"]);
@@ -77,6 +84,7 @@ internal sealed class FormatSamples(TempFolder temp)
     public static byte[] WithOtherInfo(string extension, byte[] file) => extension switch
     {
         "heic" or "avif" or "cr3" or "mov" or "mp4" or "m4v" or "3gp" => [.. file, .. Box("free", new byte[40])],
+        "jxl" when file.AsSpan().IndexOf("jxlc"u8) is > 0 and var picture => [.. file[..(picture - 4)], .. Box("xml ", new byte[40]), .. file[(picture - 4)..]],
         "ts" => [.. file, .. NullPacket()],
         "m2ts" => [.. file, 0, 0, 0, 0, .. NullPacket()],
         "mkv" or "webm" => [.. file, 0xEC, 0x88, .. new byte[8]],
@@ -85,6 +93,9 @@ internal sealed class FormatSamples(TempFolder temp)
         "mpg" => [.. file, 0, 0, 1, 0xBE, 0, 20, .. Enumerable.Repeat((byte)0xFF, 20)],
         _ => [.. file, .. new byte[48]]
     };
+
+    private async Task<bool> EncodesJpegXlAsync() =>
+        (await _ffmpeg.RunFfmpegAsync(["-encoders"], CancellationToken.None)).StdOut.Contains("libjxl", StringComparison.Ordinal);
 
     private static byte[] NullPacket() => [0x47, 0x1F, 0xFF, 0x10, .. Enumerable.Repeat((byte)0xFF, 184)];
 

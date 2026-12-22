@@ -1,21 +1,12 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Duplicates;
 using MediaSorter.Core.Skips;
-using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Tests;
 
 public class DuplicateFormatTests
 {
     public static TheoryData<string> Extensions => new(FileTypeDetector.KnownExtensions.Select(e => e[1..]).Order(StringComparer.Ordinal));
-
-    private static async Task<bool> FfmpegIsOlderThanAsync(int major)
-    {
-        var banner = (await FfmpegTools.Locate()!.RunFfmpegAsync(["-version"], CancellationToken.None)).StdOut;
-        return Regex.Match(banner, @"version n?(\d+)\.") is { Success: true } version && int.Parse(version.Groups[1].Value, CultureInfo.InvariantCulture) < major;
-    }
 
     [FfmpegTheory]
     [MemberData(nameof(Extensions))]
@@ -37,13 +28,13 @@ public class DuplicateFormatTests
         Assert.True(FileTypeDetector.ExtensionMatches(whole, type));
         var report = await DuplicateFinder.FindAsync(new DuplicateOptions { Sources = [folder], TargetRoot = folder }, null, CancellationToken.None);
 
-        if (format == "HEIC" && await FfmpegIsOlderThanAsync(7))
+        if (!await FfmpegSupport.ReadsAsync(format))
         {
             Assert.Equal(3, report.Skipped.Count(s => s.Format == format && s.Reason == SkipReason.PictureUnreadable));
             Assert.Single(report.Exact);
             return;
         }
-        Assert.Empty(report.Skipped);
+        Assert.True(report.Skipped.Count == 0, await FfmpegSupport.DescribeUnreadableAsync(format, whole, same, small));
         var exact = Assert.Single(report.Exact);
         Assert.Equal(copy, Assert.Single(exact.Extras).Path);
         Assert.True(report.SamePixels.Count == 1, isVideo ? await FormatSamples.DescribeStreamsAsync(whole, same) : extension);

@@ -46,6 +46,7 @@ public sealed record PhotoMakeup(long PictureBytes, long InfoBytes, long ExtraBy
                 "GIF" => GifLayout.Read(data) is { } gif ? new PhotoMakeup(gif.End - gif.InfoBytes, gif.InfoBytes, data.Length - gif.End, Identify(data.AsSpan(gif.End))) : null,
                 "BMP" => new PhotoMakeup(data.Length, 0, 0, EmbeddedExtra.None),
                 "HEIC" or "AVIF" => ReadHeif(data),
+                "JXL" => ReadJpegXl(data),
                 "TIFF" => ReadTiff(data),
                 "RAW" or "CR3" => RawPhoto.ReadMakeup(data),
                 _ => null
@@ -55,6 +56,14 @@ public sealed record PhotoMakeup(long PictureBytes, long InfoBytes, long ExtraBy
         {
             return null;
         }
+    }
+
+    private static PhotoMakeup ReadJpegXl(byte[] data)
+    {
+        long picture = Recovery.IsoBmff.ReadTopLevel(data).Where(b => b.Type is "jxlc" or "jxlp").Sum(b => b.Size);
+        return picture == 0
+            ? new PhotoMakeup(data.Length, 0, 0, EmbeddedExtra.None)
+            : new PhotoMakeup(picture, Math.Max(0, data.Length - picture), 0, EmbeddedExtra.None);
     }
 
     private static PhotoMakeup? ReadTiff(byte[] data) => TiffLayout.ReadPages(data) is { } tiff

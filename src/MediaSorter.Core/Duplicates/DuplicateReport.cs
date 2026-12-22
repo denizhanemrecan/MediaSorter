@@ -26,6 +26,11 @@ public sealed record DuplicateFile(string Path, string Root, long Size, DateTime
     public VideoInfo? Video { get; init; }
     public IReadOnlyList<string> SavedFrom { get; init; } = [];
 
+    public bool HoldsLessThan(DuplicateFile other) =>
+        Video is { } video && other.Video is { } otherVideo
+            ? video.IsShorterThan(otherVideo)
+            : Makeup is { } makeup && other.Makeup is { } otherMakeup && makeup.Pages < otherMakeup.Pages;
+
     public bool WasSavedFrom(DuplicateFile other) => SavedFrom.Contains(other.Path);
 
     internal bool IsUnchanged()

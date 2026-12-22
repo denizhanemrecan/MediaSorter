@@ -81,6 +81,10 @@ public static class FileTypeDetector
                 return new(MediaKind.Photo, "RAW", ".cr2");
             return new(MediaKind.Photo, "TIFF", ".tif");
         }
+        if (h.StartsWith("IIU\0"u8))
+            return new(MediaKind.Photo, "RAW", ".rw2");
+        if (h.StartsWith("IIRO"u8) || h.StartsWith("IIRS"u8) || h.StartsWith("MMOR"u8))
+            return new(MediaKind.Photo, "RAW", ".orf");
         if (h.StartsWith("FUJIFILMCCD-RAW"u8))
             return new(MediaKind.Photo, "RAW", ".raf");
         if (h.Length >= 26 && h[0] == (byte)'B' && h[1] == (byte)'M' && BinaryPrimitives.ReadUInt32LittleEndian(h[14..]) is 12 or 40 or 52 or 56 or 108 or 124)
@@ -109,6 +113,9 @@ public static class FileTypeDetector
 
         return FileType.Unknown;
     }
+
+    public static IReadOnlyCollection<string> KnownExtensions { get; } =
+        EquivalentExtensions.Values.SelectMany(group => group).Concat(MediaExtensions).Concat(RawTiffExtensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     public static bool HasMediaExtension(string path)
     {

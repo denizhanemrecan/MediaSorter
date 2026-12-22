@@ -74,7 +74,11 @@ public sealed record HeifLayout(long PictureBytes, long ExtraPictureBytes, bool 
             long id = reader.Next(version == 2 ? 2 : 4);
             reader.Next(2);
             if (reader.Next(4) is var type && !reader.IsPastEnd)
-                types[id] = Encoding.ASCII.GetString(BitConverter.IsLittleEndian ? BitConverter.GetBytes((uint)type).Reverse().ToArray() : BitConverter.GetBytes((uint)type));
+                types[id] = string.Create(4, (uint)type, (text, code) =>
+                {
+                    for (int i = 0; i < text.Length; i++)
+                        text[i] = (char)(byte)(code >> (24 - 8 * i));
+                });
         }
         return types;
     }

@@ -4,7 +4,6 @@ internal static class VideoSizeReason
 {
     private const double SamePixelsTolerance = 1.02;
     private const double SameRateTolerance = 1.1;
-    private const double SameDurationTolerance = 0.25;
     private const double SameLengthTolerance = 0.05;
 
     public static string FindCause(DuplicateFile file, DuplicateFile kept, DuplicateKind kind, bool larger)
@@ -42,7 +41,7 @@ internal static class VideoSizeReason
     public static string DescribeDifferences(DuplicateFile file, DuplicateFile kept)
     {
         double longer = file.Video!.Duration - kept.Video!.Duration;
-        return DescribeSound(file, kept) + (Math.Abs(longer) > SameDurationTolerance ? $". It is {Math.Abs(longer):N1} s {(longer > 0 ? "longer" : "shorter")}" : "") + (file.Video.IsLivePhotoPart ? ". It is the moving part of a Live Photo" : "");
+        return DescribeSound(file, kept) + (file.HoldsLessThan(kept) || kept.HoldsLessThan(file) ? $". It is {Math.Abs(longer):N1} s {(longer > 0 ? "longer" : "shorter")}" : "") + (file.Video.IsLivePhotoPart ? ". It is the moving part of a Live Photo" : "");
     }
 
     private static string DescribeSound(DuplicateFile file, DuplicateFile kept) => (file.Video!.AudioCodec, kept.Video!.AudioCodec) switch

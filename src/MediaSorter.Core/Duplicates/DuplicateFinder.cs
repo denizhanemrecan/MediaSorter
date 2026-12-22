@@ -218,7 +218,7 @@ public static partial class DuplicateFinder
                 AreSeparateShots(photos[a.Path], photos[b.Path]) ? null : photos[a.Path].Fingerprint.Match(photos[b.Path].Fingerprint));
             progress?.Report(new ProgressInfo("Comparing compression", Interlocked.Increment(ref done), groups.Count));
         }).ConfigureAwait(false);
-        return judged.ToList();
+        return judged.Where(g => g.Extras.Count > 0).ToList();
     }
 
     private static async Task<List<Photo>> WithSavedFromAsync(List<Photo> group, FfmpegTools ffmpeg, CancellationToken ct)
@@ -243,6 +243,14 @@ public static partial class DuplicateFinder
     {
         var best = files[0];
         var verdict = OriginalVerdict.Judge(files);
+        if (verdict.Original is { } original && files.Any(f => !f.IsDamaged && original.HoldsLessThan(f)))
+            verdict = new OriginalVerdict(null, "the likely original is shorter or has fewer pages than another one");
+        if (files.Any(f => !f.IsDamaged && (verdict.Original ?? best).HoldsLessThan(f)))
+        {
+            var fullest = files.First(f => !f.IsDamaged && !files.Any(o => !o.IsDamaged && f.HoldsLessThan(o)));
+            var matching = files.Where(f => f.Path != fullest.Path && similarity(fullest, f) is not null).Select(f => f with { Similarity = similarity(fullest, f)!.Value }).ToList();
+            return new DuplicateGroup(DuplicateKind.Similar, fullest with { Similarity = 1 }, matching) { Verdict = verdict };
+        }
         var better = verdict.Original ?? FindSourceOf(best, files);
         if (better is not null && better.Path != best.Path)
         {

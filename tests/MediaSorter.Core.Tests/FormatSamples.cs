@@ -6,18 +6,26 @@ namespace MediaSorter.Core.Tests;
 
 internal sealed class FormatSamples(TempFolder temp)
 {
-    public static readonly IReadOnlyDictionary<string, string> Photos = new Dictionary<string, string>
-    {
-        ["jpg"] = "JPEG", ["png"] = "PNG", ["gif"] = "GIF", ["webp"] = "WEBP", ["bmp"] = "BMP", ["tif"] = "TIFF", ["heic"] = "HEIC", ["avif"] = "AVIF",
-        ["cr2"] = "RAW", ["nef"] = "RAW", ["arw"] = "RAW", ["dng"] = "RAW", ["raf"] = "RAW", ["cr3"] = "CR3"
-    };
+    private static readonly string[] TiffRaws = ["nef", "nrw", "arw", "srf", "sr2", "dng", "pef", "srw", "erf", "kdc", "3fr", "cr2", "rw2", "orf"];
 
-    public static readonly IReadOnlyDictionary<string, string> Videos = new Dictionary<string, string>
-    {
-        ["mov"] = "MOV", ["mp4"] = "MP4", ["m4v"] = "M4V", ["3gp"] = "3GP", ["avi"] = "AVI", ["mkv"] = "MKV", ["webm"] = "WEBM", ["wmv"] = "ASF",
-        ["flv"] = "FLV", ["mpg"] = "MPEG-PS", ["ts"] = "MPEG-TS", ["m2ts"] = "M2TS"
-    };
+    private static readonly (string Format, string[] Extensions)[] Formats =
+    [
+        ("JPEG", ["jpg", "jpeg", "jpe", "jfif"]), ("PNG", ["png"]), ("GIF", ["gif"]), ("WEBP", ["webp"]), ("BMP", ["bmp"]), ("TIFF", ["tif", "tiff"]),
+        ("HEIC", ["heic", "heif", "hif"]), ("AVIF", ["avif"]), ("RAW", [.. TiffRaws, "raf"]), ("CR3", ["cr3"]),
+        ("MOV", ["mov", "qt"]), ("MP4", ["mp4"]), ("M4V", ["m4v"]), ("3GP", ["3gp", "3g2", "3gpp"]), ("AVI", ["avi"]), ("MKV", ["mkv"]), ("WEBM", ["webm"]),
+        ("ASF", ["wmv", "asf"]), ("FLV", ["flv"]), ("MPEG-PS", ["mpg", "mpeg", "vob"]), ("MPEG-TS", ["ts"]), ("M2TS", ["m2ts", "mts"])
+    ];
 
+    public static (string Format, string Sample) For(string extension)
+    {
+        var known = Formats.FirstOrDefault(f => f.Extensions.Contains(extension));
+        Assert.True(known.Format is not null, $".{extension} is detected but has no sample");
+        return (known.Format, known.Format == "RAW" ? extension : known.Extensions[0]);
+    }
+
+    public static bool IsVideo(string sample) => sample is "mov" or "mp4" or "m4v" or "3gp" or "avi" or "mkv" or "webm" or "wmv" or "flv" or "mpg" or "ts" or "m2ts";
+
+    private const int RawEntries = 7, RawHeaderBytes = 8 + 2 + RawEntries * 12 + 4;
     public const int PhotoWidth = 640, PhotoHeight = 480;
 
     private readonly FfmpegTools _ffmpeg = FfmpegTools.Locate()!;
@@ -38,7 +46,8 @@ internal sealed class FormatSamples(TempFolder temp)
             case "avif":
                 await RunAsync([.. input, "-c:v", "libaom-av1", "-crf", "10", "-cpu-used", "8", "-still-picture", "1", "-pix_fmt", "yuv420p", path]);
                 break;
-            case "cr2" or "nef" or "arw" or "dng" or "raf" or "cr3":
+            case "raf" or "cr3":
+            case var raw when TiffRaws.Contains(raw):
                 await RunAsync([.. input, "-q:v", "2", path + ".jpg"]);
                 File.WriteAllBytes(path, Raw(extension, File.ReadAllBytes(path + ".jpg"), sensorBytes: half ? 22_500 : 90_000));
                 File.Delete(path + ".jpg");
@@ -71,6 +80,7 @@ internal sealed class FormatSamples(TempFolder temp)
         "ts" => [.. file, .. NullPacket()],
         "m2ts" => [.. file, 0, 0, 0, 0, .. NullPacket()],
         "mkv" or "webm" => [.. file, 0xEC, 0x88, .. new byte[8]],
+        "rw2" => [.. file[..RawHeaderBytes], 1, .. file[(RawHeaderBytes + 1)..]],
         "flv" => [.. file, 18, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 14],
         "mpg" => [.. file, 0, 0, 1, 0xBE, 0, 20, .. Enumerable.Repeat((byte)0xFF, 20)],
         _ => [.. file, .. new byte[48]]
@@ -95,15 +105,18 @@ internal sealed class FormatSamples(TempFolder temp)
         }
 
         int start = extension == "cr2" ? 16 : 8;
-        const int entries = 7;
+        const int entries = RawEntries;
         int data = start + 2 + entries * 12 + 4;
+        byte[] note = new byte[4];
+        bool sensorIsLast = extension == "rw2";
+        int previewAt = data + note.Length + (sensorIsLast ? 0 : sensor.Length), sensorAt = data + note.Length + (sensorIsLast ? preview.Length : 0);
         var head = new byte[data];
-        "II*\0"u8.CopyTo(head);
+        (extension switch { "rw2" => "IIU\0"u8, "orf" => "IIRO"u8, _ => "II*\0"u8 }).CopyTo(head);
         head[4] = (byte)start;
         if (extension == "cr2")
             "CR\x02\0"u8.CopyTo(head.AsSpan(8));
         head[start] = entries;
-        (int Tag, int Value)[] tags = [(0x100, PhotoWidth), (0x101, PhotoHeight), (0x103, 1), (0x111, data), (0x117, sensor.Length), (0x201, data + sensor.Length), (0x202, preview.Length)];
+        (int Tag, int Value)[] tags = [(0x100, PhotoWidth), (0x101, PhotoHeight), (0x103, 1), (sensorIsLast ? 0x118 : 0x111, sensorAt), (0x117, sensor.Length), (0x201, previewAt), (0x202, preview.Length)];
         for (int i = 0; i < entries; i++)
         {
             var entry = head.AsSpan(start + 2 + i * 12);
@@ -112,7 +125,7 @@ internal sealed class FormatSamples(TempFolder temp)
             BinaryPrimitives.WriteInt32LittleEndian(entry[4..], 1);
             BinaryPrimitives.WriteInt32LittleEndian(entry[8..], tags[i].Value);
         }
-        return [.. head, .. sensor, .. preview];
+        return sensorIsLast ? [.. head, .. note, .. preview, .. sensor] : [.. head, .. note, .. sensor, .. preview];
     }
 
     private static byte[] Heic(byte[] movie, int width, int height)

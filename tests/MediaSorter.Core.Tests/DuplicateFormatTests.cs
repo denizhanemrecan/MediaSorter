@@ -5,7 +5,7 @@ namespace MediaSorter.Core.Tests;
 
 public class DuplicateFormatTests
 {
-    public static TheoryData<string> Extensions => new(FormatSamples.Photos.Keys.Concat(FormatSamples.Videos.Keys));
+    public static TheoryData<string> Extensions => new(FileTypeDetector.KnownExtensions.Select(e => e[1..]).Order(StringComparer.Ordinal));
 
     [FfmpegTheory]
     [MemberData(nameof(Extensions))]
@@ -13,16 +13,18 @@ public class DuplicateFormatTests
     {
         using var temp = new TempFolder();
         var samples = new FormatSamples(temp);
-        bool isVideo = FormatSamples.Videos.TryGetValue(extension, out var format);
-        format ??= FormatSamples.Photos[extension];
+        var (format, sample) = FormatSamples.For(extension);
         var folder = temp.Folder("media");
         string whole = temp.At("media", $"whole.{extension}"), same = temp.At("media", $"other info.{extension}"), copy = temp.At("media", $"whole copy.{extension}"), small = temp.At("media", $"small.{extension}");
+        bool isVideo = FormatSamples.IsVideo(sample);
         await MakeAsync(whole, half: false);
         await MakeAsync(small, half: true);
         File.Copy(whole, copy);
-        File.WriteAllBytes(same, FormatSamples.WithOtherInfo(extension, File.ReadAllBytes(whole)));
+        var type = FileTypeDetector.Detect(whole);
+        File.WriteAllBytes(same, FormatSamples.WithOtherInfo(sample, File.ReadAllBytes(whole)));
 
-        Assert.Equal(format, FileTypeDetector.Detect(whole).Format);
+        Assert.Equal(format, type.Format);
+        Assert.True(FileTypeDetector.ExtensionMatches(whole, type));
         var report = await DuplicateFinder.FindAsync(new DuplicateOptions { Sources = [folder], TargetRoot = folder }, null, CancellationToken.None);
 
         Assert.Empty(report.OnlyCheckedForIdentical);
@@ -45,6 +47,11 @@ public class DuplicateFormatTests
         Assert.Equal(1, deleted.Deleted);
         Assert.Equal((true, false, false), (File.Exists(whole), File.Exists(copy), File.Exists(small)));
 
-        Task MakeAsync(string path, bool half) => isVideo ? samples.VideoAsync(extension, path, half) : samples.PhotoAsync(extension, path, half);
+        async Task MakeAsync(string path, bool half)
+        {
+            var made = temp.At($"made.{sample}");
+            await (isVideo ? samples.VideoAsync(sample, made, half) : samples.PhotoAsync(sample, made, half));
+            File.Move(made, path);
+        }
     }
 }

@@ -84,7 +84,7 @@ public static partial class DuplicateFinder
             taken.UnionWith(extras.Select(f => f.Path));
             groups.Add(ToSimilarGroup([best, .. extras], (a, b) => similarity.TryGetValue((a.Path, b.Path), out var s) ? s : null));
         }
-        return groups;
+        return groups.Where(g => g.Extras.Count > 0).ToList();
     }
 
     private static List<(Clip A, Clip B)> PairsByDuration(IEnumerable<Clip> clips)

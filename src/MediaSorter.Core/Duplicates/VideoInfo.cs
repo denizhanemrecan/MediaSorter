@@ -7,6 +7,12 @@ public sealed record VideoInfo(double Duration, int Width, int Height, double Fr
 {
     public IReadOnlyDictionary<string, string> Tags { get; init; } = new Dictionary<string, string>();
 
+    private const double SameLengthSeconds = 0.1;
+    private const double SameLengthFrames = 2.5;
+
+    public bool IsShorterThan(VideoInfo other) =>
+        other.Duration - Duration > Math.Max(SameLengthSeconds, SameLengthFrames / Math.Max(1, Math.Min(FrameRate, other.FrameRate)));
+
     public bool IsLivePhotoPart => Tags.ContainsKey("com.apple.quicktime.content.identifier");
 
     public string CodecName => Codec switch

@@ -5,7 +5,7 @@ namespace MediaSorter.Core.Tests;
 
 public class VideoDuplicateTests
 {
-    private const string Scene = "testsrc2=size=640x360:rate=30:duration=6";
+    private const string Scene = "testsrc2=size=640x360:rate=30:duration=8";
     private const string OtherScene = "mandelbrot=size=640x360:rate=30";
     private static readonly string[] CameraTags = ["-metadata", "com.apple.quicktime.make=Apple", "-metadata", "com.apple.quicktime.model=iPhone 13", "-metadata", "creation_time=2023-02-26T09:39:33Z", "-movflags", "use_metadata_tags", "-fflags", "+bitexact", "-flags:v", "+bitexact"];
 
@@ -30,6 +30,31 @@ public class VideoDuplicateTests
         Assert.Equal("VID-20230226-WA0001.mp4", Path.GetFileName(shrunk.Path));
         Assert.Equal(PhotoOrigin.WhatsApp, shrunk.Origin);
         Assert.Contains("fewer pixels (320×180 instead of 640×360)", SizeReason.Explain(shrunk, group.Keep, group.Kind).Summary);
+    }
+
+    [FfmpegTheory]
+    [InlineData("0.2", 1)]
+    [InlineData("0.5", 0)]
+    public async Task A_slightly_shorter_video_is_never_the_one_to_keep(string missingSeconds, int listed)
+    {
+        using var temp = new TempFolder();
+        await MakeOriginalAsync(temp.At("made.mov"), "8");
+        await RunAsync("-i", temp.At("made.mov"), "-vf", "scale=320:180", "-c:v", "mpeg4", "-q:v", "8", "-c:a", "aac", "-map_metadata", "-1", temp.At("small but whole.mp4"));
+        var end = (8 - double.Parse(missingSeconds, System.Globalization.CultureInfo.InvariantCulture)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await MakeOriginalAsync(temp.At("large but cut.mov"), end);
+        File.Delete(temp.At("made.mov"));
+
+        var report = await FindAsync(temp);
+        Assert.Empty(report.SamePixels);
+        Assert.Equal(listed, report.Similar.Count);
+        foreach (var group in report.Similar)
+        {
+            Assert.Equal("small but whole.mp4", Path.GetFileName(group.Keep.Path));
+            Assert.False(group.Verdict!.IsStrong);
+            Assert.Contains($"It is {double.Parse(missingSeconds, System.Globalization.CultureInfo.InvariantCulture):N1} s shorter", SizeReason.Explain(Assert.Single(group.Extras), group.Keep, group.Kind).Summary);
+            var swapped = SizeReason.Explain(group.Keep, group.Extras[0], group.Kind).Summary;
+            Assert.Contains("s longer", swapped);
+        }
     }
 
     [FfmpegFact]
@@ -99,8 +124,8 @@ public class VideoDuplicateTests
         Assert.DoesNotContain(report.Similar.Concat(report.SamePixels), g => Path.GetFileName(g.Keep.Path) == "cut.mov");
     }
 
-    private Task MakeOriginalAsync(string path) =>
-        RunAsync(["-f", "lavfi", "-i", Scene, "-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", .. CameraTags, path]);
+    private Task MakeOriginalAsync(string path, string seconds = "6") =>
+        RunAsync(["-f", "lavfi", "-i", Scene, "-f", "lavfi", "-i", "sine=frequency=440:duration=8", "-t", seconds, "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", .. CameraTags, path]);
 
     private async Task RunAsync(params string[] args)
     {

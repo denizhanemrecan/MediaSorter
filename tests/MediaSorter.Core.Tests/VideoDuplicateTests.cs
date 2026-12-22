@@ -66,8 +66,9 @@ public class VideoDuplicateTests
 
         var report = await FindAsync(temp);
 
+        Assert.True(report.SamePixels.Count == 1, await FormatSamples.DescribeStreamsAsync(temp.At("a.mov"), temp.At("a.mkv")));
         Assert.Empty(report.Similar);
-        var group = Assert.Single(report.SamePixels);
+        var group = report.SamePixels[0];
         Assert.Equal("a.mov", Path.GetFileName(group.Keep.Path));
         Assert.Single(group.Extras);
     }

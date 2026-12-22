@@ -155,6 +155,20 @@ internal sealed class FormatSamples(TempFolder temp)
 
     private static byte[] Number(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
 
+    public static async Task<string> DescribeStreamsAsync(params string[] paths)
+    {
+        var text = new StringBuilder();
+        foreach (var path in paths)
+        {
+            var r = await FfmpegTools.Locate()!.RunFfmpegAsync(["-v", "error", "-i", path, "-map", "0:V", "-map", "0:a?", "-c", "copy", "-f", "framehash", "-hash", "crc32", "-"], CancellationToken.None);
+            var lines = r.StdOut.Split('\n').Where(l => l.Length > 0 && l[0] != '#').ToList();
+            foreach (var stream in lines.GroupBy(l => l.Split(',')[0]))
+                text.Append($" s{stream.Key}:{stream.Count()} {string.Join('/', stream.Take(2).Concat(stream.TakeLast(1)).Select(l => string.Concat(l.Split(',').Skip(1).Select(p => p.Trim() + ","))))}");
+            text.Append($" exit {r.ExitCode} err '{r.StdErr.Trim()}' ;");
+        }
+        return text.ToString();
+    }
+
     private async Task RunAsync(string[] args)
     {
         var result = await _ffmpeg.RunFfmpegAsync(["-v", "error", "-y", .. args], CancellationToken.None);

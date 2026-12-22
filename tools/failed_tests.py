@@ -16,7 +16,7 @@ for report in pathlib.Path(sys.argv[1]).glob("*.trx"):
         if result.get("outcome") == "Failed":
             message = result.findtext(f".//{SPACE}Message") or ""
             trace = result.findtext(f".//{SPACE}StackTrace") or ""
-            failures.append(f"{result.get('testName')}: {message[:350]} | {place(trace)}")
+            failures.append(f"{result.get('testName')}: {message[:900]} | {place(trace)}")
 
 for i in range(0, len(failures), PER_ANNOTATION):
     text = "\n".join(failures[i:i + PER_ANNOTATION])

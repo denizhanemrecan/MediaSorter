@@ -45,7 +45,8 @@ public class DuplicateFormatTests
         Assert.Empty(report.OnlyCheckedForIdentical);
         var exact = Assert.Single(report.Exact);
         Assert.Equal(copy, Assert.Single(exact.Extras).Path);
-        var sameContent = Assert.Single(report.SamePixels);
+        Assert.True(report.SamePixels.Count == 1, isVideo ? await FormatSamples.DescribeStreamsAsync(whole, same) : extension);
+        var sameContent = report.SamePixels[0];
         Assert.Equal([same, whole], sameContent.Extras.Append(sameContent.Keep).Select(f => f.Path).Order(StringComparer.Ordinal));
         var similar = Assert.Single(report.Similar);
         Assert.Equal(small, Assert.Single(similar.Extras).Path);

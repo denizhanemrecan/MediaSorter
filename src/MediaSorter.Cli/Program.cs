@@ -52,8 +52,8 @@ static int Usage()
         mediasorter plan    --source <dir> [--source <dir>...] --target <dir> [options]
         mediasorter run     --source <dir> [--source <dir>...] --target <dir> [options]
         mediasorter duplicates <dir>... [--no-similar] [--move] [--target <dir>]
-                            lists identical files, photos with 100% equal pixels but different
-                            file info, and photos that look the same (a guess)
+                            lists identical files, photos and videos with 100% equal content but different
+                            file info, and photos and videos that look the same (a guess)
                             --move sets identical copies aside in <target>/Duplicates (default target: first dir);
                             the other two are only listed. "undo --target <dir>" puts the files back
         mediasorter import  [--from <dir>] --target <dir> [--dry-run] [--include-removed] [--set-aside <k>] [--rename <s>]
@@ -250,7 +250,7 @@ static async Task<int> Duplicates(string[] args, CancellationToken ct)
         Console.WriteLine(group.Kind switch
         {
             DuplicateKind.Exact => "IDENTICAL",
-            DuplicateKind.SamePixels => "SAME PICTURE (pixels 100% equal, file info differs)",
+            DuplicateKind.SamePixels => "SAME CONTENT (picture and sound 100% equal, file info differs)",
             _ => "SIMILAR (check by eye)"
         });
         if (group.Verdict is { } verdict)
@@ -263,7 +263,9 @@ static async Task<int> Duplicates(string[] args, CancellationToken ct)
     Console.WriteLine($"{report.FilesScanned} files. identical: {report.Exact.Sum(g => g.Extras.Count)} extra in {report.Exact.Count} groups, {report.Exact.Sum(g => g.ExtraBytes) / 1024.0 / 1024.0:N1} MB. " +
                       (report.SimilarSkippedReason is { } reason
                           ? $"similar: not checked ({reason})"
-                          : $"same picture: {report.SamePixels.Sum(g => g.Extras.Count)} in {report.SamePixels.Count} groups. similar: {report.Similar.Sum(g => g.Extras.Count)} in {report.Similar.Count} groups"));
+                          : $"same content: {report.SamePixels.Sum(g => g.Extras.Count)} in {report.SamePixels.Count} groups. similar: {report.Similar.Sum(g => g.Extras.Count)} in {report.Similar.Count} groups"));
+    if (report.OnlyCheckedForIdentical.Count > 0)
+        Console.WriteLine($"checked only for identical copies, the picture is unreadable or nearly blank: {report.DescribeOnlyCheckedForIdentical()}");
 
     if (!a.Has("--move") || report.Exact.Count == 0)
         return 0;

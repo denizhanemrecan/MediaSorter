@@ -25,7 +25,7 @@ public sealed record JpegCompression(int Width, int Height, IReadOnlyList<int> L
     public int Quality => (int)Math.Clamp(Math.Round(Coarseness <= 100 ? 100 - Coarseness / 2 : 5000 / Coarseness), 1, 100);
 }
 
-public sealed record PhotoMakeup(long PictureBytes, long InfoBytes, long ExtraBytes, EmbeddedExtra Extra, JpegCompression? Jpeg = null)
+public sealed record PhotoMakeup(long PictureBytes, long InfoBytes, long ExtraBytes, EmbeddedExtra Extra, JpegCompression? Jpeg = null, int Pages = 1)
 {
     private const long LargestFile = 512L << 20;
 
@@ -33,8 +33,6 @@ public sealed record PhotoMakeup(long PictureBytes, long InfoBytes, long ExtraBy
 
     public static PhotoMakeup? Read(string path, FileType type)
     {
-        if (type.Format is not ("JPEG" or "PNG" or "WEBP"))
-            return null;
         try
         {
             if (new FileInfo(path).Length > LargestFile)
@@ -44,16 +42,37 @@ public sealed record PhotoMakeup(long PictureBytes, long InfoBytes, long ExtraBy
             {
                 "JPEG" => ReadJpeg(data),
                 "PNG" => ReadPng(data),
-                _ => ReadWebp(data)
+                "WEBP" => ReadWebp(data),
+                "GIF" => GifLayout.Read(data) is { } gif ? new PhotoMakeup(gif.End - gif.InfoBytes, gif.InfoBytes, data.Length - gif.End, Identify(data.AsSpan(gif.End))) : null,
+                "BMP" => new PhotoMakeup(data.Length, 0, 0, EmbeddedExtra.None),
+                "HEIC" or "AVIF" => ReadHeif(data),
+                "TIFF" => ReadTiff(data),
+                "RAW" or "CR3" => RawPhoto.ReadMakeup(data),
+                _ => null
             };
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException or OverflowException)
         {
             return null;
         }
     }
 
-    private static PhotoMakeup? ReadJpeg(ReadOnlySpan<byte> data)
+    private static PhotoMakeup? ReadTiff(byte[] data) => TiffLayout.ReadPages(data) is { } tiff
+        ? new PhotoMakeup(tiff.PictureBytes, Math.Max(0, data.Length - tiff.PictureBytes - tiff.OtherImageBytes), tiff.OtherImageBytes,
+            tiff.OtherImageBytes > 0 ? EmbeddedExtra.Picture : EmbeddedExtra.None, Pages: tiff.Pages.Count)
+        : null;
+
+    private static PhotoMakeup? ReadHeif(byte[] data)
+    {
+        if (HeifLayout.Read(data) is not { } heif)
+            return null;
+        if (!heif.HasVideo)
+            return new PhotoMakeup(heif.PictureBytes, Math.Max(0, data.Length - heif.PictureBytes - heif.ExtraPictureBytes), heif.ExtraPictureBytes, heif.ExtraPictureBytes > 0 ? EmbeddedExtra.Picture : EmbeddedExtra.None);
+        long video = Recovery.IsoBmff.ReadTopLevel(data).Where(b => b.Type == "mpvd").Sum(b => b.Size);
+        return new PhotoMakeup(heif.PictureBytes + heif.ExtraPictureBytes, Math.Max(0, data.Length - heif.PictureBytes - heif.ExtraPictureBytes - video), video, EmbeddedExtra.Video);
+    }
+
+    internal static PhotoMakeup? ReadJpeg(ReadOnlySpan<byte> data)
     {
         var tables = new Dictionary<int, int[]>();
         (int Width, int Height, int LumaTable, string ColorDetail)? frame = null;

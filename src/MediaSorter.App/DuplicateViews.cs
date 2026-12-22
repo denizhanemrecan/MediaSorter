@@ -72,7 +72,7 @@ public sealed partial class DuplicateTile(DuplicateFile file, DuplicateGroupView
     public string Name => Path.GetFileName(File.Path);
     public string Folder => Path.GetDirectoryName(File.Path) ?? "";
     public string Size => FormatSize(File.Size);
-    public string Resolution => File.Width > 0 ? $"{File.Width}×{File.Height}" : "";
+    public string Resolution => File.Width == 0 ? "" : $"{File.Width}×{File.Height}{(File.Video is { } video ? $" · {FormatDuration(video.Duration)}" : "")}";
     public string Match => File.Similarity >= 1 ? "" : $"{File.Similarity:P0} alike";
     public string OriginText => File.Origin.Describe();
     private SizeReason? SizeReason => IsKeep || Group.Kind == DuplicateKind.Exact ? null : SizeReason.Explain(File, Group.Keep.File, Group.Kind);
@@ -110,6 +110,9 @@ public sealed partial class DuplicateTile(DuplicateFile file, DuplicateGroupView
         OnPropertyChanged(nameof(SizeText));
         OnPropertyChanged(nameof(SizeDetails));
     }
+
+    private static string FormatDuration(double seconds) =>
+        TimeSpan.FromSeconds(Math.Round(seconds)) is var time && time.TotalHours >= 1 ? $"{(int)time.TotalHours}:{time:mm\\:ss}" : $"{time:m\\:ss}";
 
     public static string FormatSize(long bytes) => bytes switch
     {

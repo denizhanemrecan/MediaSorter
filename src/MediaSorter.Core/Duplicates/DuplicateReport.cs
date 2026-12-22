@@ -23,6 +23,7 @@ public sealed record DuplicateFile(string Path, string Root, long Size, DateTime
     bool HasCaptureDate = false, bool HasLocation = false, PhotoOrigin Origin = PhotoOrigin.Unknown)
 {
     public PhotoMakeup? Makeup { get; init; }
+    public VideoInfo? Video { get; init; }
     public IReadOnlyList<string> SavedFrom { get; init; } = [];
 
     public bool WasSavedFrom(DuplicateFile other) => SavedFrom.Contains(other.Path);
@@ -47,4 +48,8 @@ public sealed record DuplicateReport(IReadOnlyList<DuplicateGroup> Exact, IReadO
     string? SimilarSkippedReason = null)
 {
     public IReadOnlyList<DuplicateGroup> SamePixels { get; init; } = [];
+    public IReadOnlyDictionary<string, int> OnlyCheckedForIdentical { get; init; } = new Dictionary<string, int>();
+
+    public string DescribeOnlyCheckedForIdentical() =>
+        string.Join(", ", OnlyCheckedForIdentical.OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Value:N0} {p.Key}"));
 }

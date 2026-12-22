@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Security.Cryptography;
+using System.Text;
 using MediaSorter.Core.Analysis;
+using MediaSorter.Core.Duplicates;
 
 namespace MediaSorter.Core.Tools;
 
@@ -79,6 +82,51 @@ public sealed partial class FfmpegTools
         return null;
     }
 
+    public async Task<GrayImage?> DecodeJpegGrayAsync(byte[] jpeg, int side, CancellationToken ct)
+    {
+        var r = await RunFfmpegAsync(["-v", "level+info", "-noautorotate", "-f", "image2pipe", "-c:v", "mjpeg", "-i", "pipe:0",
+            "-vf", $"showinfo,scale={side}:{side}:flags=area,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"], ct, jpeg, binaryStdout: true).ConfigureAwait(false);
+        var size = ShowInfoSizePattern().Match(r.StdErr);
+        return r.StdOutBytes?.Length == side * side && size.Success
+            ? new GrayImage(r.StdOutBytes, int.Parse(size.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(size.Groups[2].Value, CultureInfo.InvariantCulture), HasImageErrors(r.StdErr))
+            : null;
+    }
+
+    public async Task<VideoInfo?> ReadVideoInfoAsync(string path, long fileSize, CancellationToken ct)
+    {
+        const string entries = "format=duration:format_tags:stream=codec_type,codec_name,width,height,avg_frame_rate,bit_rate,duration,nb_read_packets:stream_tags:stream_disposition=attached_pic:stream_side_data=rotation";
+        foreach (string[] counting in new string[][] { [], ["-count_packets"] })
+        {
+            var r = await ProcessRunner.RunAsync(Ffprobe, ["-v", "error", .. counting, "-show_entries", entries, "-of", "json", path], null, ct).ConfigureAwait(false);
+            if (r.ExitCode != 0)
+                return null;
+            if (VideoInfo.Parse(r.StdOut, fileSize) is { } video)
+                return video;
+        }
+        return null;
+    }
+
+    private const double LongestKeyFrameGap = 2;
+    private static readonly string[] SeeksOnlyToKeyFrames = ["MPEG-PS", "MPEG-TS", "M2TS"];
+
+    public async Task<byte[]> DecodeGrayFramesAsync(string path, string format, double at, double? window, int side, CancellationToken ct)
+    {
+        string[] amount = window is { } seconds ? ["-t", seconds.ToString("0.###", CultureInfo.InvariantCulture)] : ["-frames:v", "1"];
+        double start = SeeksOnlyToKeyFrames.Contains(format) ? Math.Max(0, at - LongestKeyFrameGap) : at;
+        var r = await RunFfmpegAsync(["-v", "error", "-threads", "1", "-ss", start.ToString("0.###", CultureInfo.InvariantCulture), "-i", path, "-map", "0:V:0", "-ss", (at - start).ToString("0.###", CultureInfo.InvariantCulture),
+            "-vf", $"scale={side}:{side}:flags=area,format=gray", .. amount, "-f", "rawvideo", "-"], ct, binaryStdout: true).ConfigureAwait(false);
+        return r.StdOutBytes ?? [];
+    }
+
+    public async Task<string?> HashStreamsAsync(string path, bool isAnimation, CancellationToken ct)
+    {
+        string[] output = isAnimation
+            ? ["-map", "0:V:0", "-vf", "format=rgba", "-f", "framehash"]
+            : ["-map", "0:V", "-map", "0:a?", "-map", "0:s?", "-c", "copy", "-f", "streamhash"];
+        var r = await RunFfmpegAsync(["-v", "error", "-i", path, .. output, "-hash", "sha256", "-"], ct).ConfigureAwait(false);
+        return r.ExitCode == 0 && r.StdErr.Trim().Length == 0 && r.StdOut.Length > 0 ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(r.StdOut))) : null;
+    }
+
     public async Task<byte[]?> DecodeJpegLumaAsync(string path, int left, int top, int width, int height, CancellationToken ct)
     {
         var r = await RunFfmpegAsync(["-v", "error", "-noautorotate", "-f", "image2", "-pattern_type", "none", "-c:v", "mjpeg", "-i", path,
@@ -103,6 +151,8 @@ public sealed partial class FfmpegTools
 
     public async Task<byte[]?> RenderPreviewAsync(string path, string format, int width, CancellationToken ct)
     {
+        if (format is "RAW" or "CR3")
+            return RawPhoto.Read(path)?.Preview;
         foreach (var input in ImageInputs(path, format, $"scale='min({width},iw)':-1"))
         {
             var r = await RunFfmpegAsync(["-v", "error", .. input, "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-"], ct, binaryStdout: true).ConfigureAwait(false);
@@ -122,6 +172,10 @@ public sealed partial class FfmpegTools
         {
             yield return ["-i", path, "-filter_complex", $"[0:g:0]{filter}"];
             yield return ["-i", path, "-vf", filter];
+        }
+        else
+        {
+            yield return ["-i", path, "-map", "0:V:0", "-vf", filter];
         }
     }
 

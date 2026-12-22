@@ -36,7 +36,7 @@ Your originals are safe: sorting copies files by default, and every run can be u
 | **Sort by date** | Uses the capture date in the file, then the file name, then the file's own dates. |
 | **Choose the layout** | Pick a ready-made layout or build one from tokens such as `{Year}`, `{Month}` and `{Kind}`. |
 | **Name files by date** | Turns names like `IMG_0001.jpg` into `14 Jan 2016 11.52.jpg`, with or without the time and with your own text in front. Files without a reliable date keep their name. Off until you turn it on. |
-| **Find duplicates** | Three lists: exact copies, the same picture with different file info, and similar photos. Extras are set aside, or deleted for good if you confirm it, and you decide on the similar ones. For those it names the original when the camera data proves it strongly, and says so when it is not certain. Each copy says why its size differs: stronger compression, fewer pixels, a hidden video or just more file info. |
+| **Find duplicates** | Three lists: exact copies, the same content with different file info, and similar photos and videos, such as a video that shrank on its way through WhatsApp. A shortened video is not listed as a copy. Extras are set aside, or deleted for good if you confirm it, and you decide on the similar ones. For those it names the original when the camera data proves it strongly, and says so when it is not certain. Each copy says why its size differs: stronger compression, fewer pixels, a lower bit rate, a hidden video or just more file info. Covers every photo and video format the app detects, including animations and RAW. |
 | **Import from a card** | Connect a memory card and copy only what your gallery does not have yet. Every copy is checked and the card is never changed. Photos you removed after an earlier import stay away. |
 | **Phone inbox** | Pick a folder your phone copies to. New files are moved from there into the gallery in the background. Off until you turn it on. |
 | **Set aside clutter** | Keeps screenshots, WhatsApp images and possibly blurry photos out of the gallery, in their own folders. |
@@ -69,7 +69,7 @@ mediasorter plan       --source <dir> --target <dir>     preview, changes nothin
 mediasorter run        --source <dir> --target <dir>     sort, add --move to move instead of copy,
                                                          --rename day to name files by date
 mediasorter undo       --target <dir>                    reverse the last run
-mediasorter duplicates <dir>                             list exact, same-picture and similar files
+mediasorter duplicates <dir>                             list exact, same-content and similar files
 mediasorter import     --from <dir> --target <dir>       copy only new files from a card or folder
 mediasorter inbox      --inbox <dir> --target <dir>      sort an inbox folder once
 mediasorter recover    <file or dir>                     rebuild videos, salvage photos

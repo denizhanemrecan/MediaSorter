@@ -42,19 +42,27 @@ public sealed class ImageFingerprint
 
     public double? Match(ImageFingerprint other)
     {
-        if (Math.Abs(_aspect / other._aspect - 1) > MaxAspectDifference)
-            return null;
-        var a = MemoryMarshal.Cast<float, Vector<float>>(_cells);
-        var b = MemoryMarshal.Cast<float, Vector<float>>(other._cells);
-        var sum = Vector<float>.Zero;
-        for (int i = 0; i < a.Length; i++)
-            sum += a[i] * b[i];
-        double correlation = Vector.Sum(sum) / _cells.Length;
+        double correlation = RoughMatch(other);
         if (correlation < MinCorrelation)
             return null;
         for (int i = 0; i < _cells.Length; i++)
             if (Math.Abs(_cells[i] - other._cells[i]) > MaxCellDifferenceInDeviations)
                 return null;
         return Math.Min(correlation, 1);
+    }
+
+    public static bool HasSameShape(int width, int height, int otherWidth, int otherHeight) =>
+        Math.Abs((double)width / height / ((double)otherWidth / otherHeight) - 1) <= MaxAspectDifference;
+
+    public double RoughMatch(ImageFingerprint other)
+    {
+        if (Math.Abs(_aspect / other._aspect - 1) > MaxAspectDifference)
+            return 0;
+        var a = MemoryMarshal.Cast<float, Vector<float>>(_cells);
+        var b = MemoryMarshal.Cast<float, Vector<float>>(other._cells);
+        var sum = Vector<float>.Zero;
+        for (int i = 0; i < a.Length; i++)
+            sum += a[i] * b[i];
+        return Vector.Sum(sum) / _cells.Length;
     }
 }

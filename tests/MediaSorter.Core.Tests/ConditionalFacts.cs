@@ -12,6 +12,11 @@ public sealed class FfmpegFactAttribute : FactAttribute
     }
 }
 
+public sealed class FfmpegTheoryAttribute : TheoryAttribute
+{
+    public FfmpegTheoryAttribute() => Skip = new FfmpegFactAttribute().Skip;
+}
+
 public sealed class LinuxFactAttribute : FactAttribute
 {
     public LinuxFactAttribute()

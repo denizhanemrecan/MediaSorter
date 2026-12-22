@@ -18,7 +18,7 @@ public sealed partial class MainViewModel
     {
         SetAsideGroups =
         [
-            CreateSetAsideGroup(ClutterKind.Screenshot, "Screenshots"),
+            CreateSetAsideGroup(ClutterKind.Screenshot, "Screenshots and recordings"),
             CreateSetAsideGroup(ClutterKind.WhatsApp, "From WhatsApp"),
             CreateSetAsideGroup(ClutterKind.Blurry, "Maybe blurry")
         ];

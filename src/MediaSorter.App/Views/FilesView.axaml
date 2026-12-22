@@ -33,6 +33,7 @@
                     <StackPanel>
                         <TextBlock Text="{Binding SourcePath}" TextWrapping="Wrap"/>
                         <Image Source="{Binding Preview.Image}" MaxWidth="360" MaxHeight="360" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                        <TextBlock Text="{Binding Limits}" Classes="hint" TextWrapping="Wrap" MaxWidth="360" Margin="0,6,0,0" IsVisible="{Binding Limits, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                     </StackPanel>
                 </Template>
             </Setter>

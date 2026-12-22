@@ -26,7 +26,7 @@ public sealed partial class PlanRow(PlanItem item, string targetRoot, ThumbnailS
     public string SourcePath => Item.SourcePath;
     public string? NewName => Path.GetFileName(Item.Destination);
     public bool KeepsNameWithoutDate => Item.IsActionable && Item.Category == PlanCategory.Gallery && !Item.Media.Date.IsCaptureDate;
-    public Thumbnail? Preview => IsVideo ? null : new Thumbnail(SourcePath, Format, PreviewWidth, thumbnails);
+    public Thumbnail? Preview => Item.Media.Type.Kind == MediaKind.Unknown ? null : new Thumbnail(SourcePath, Format, PreviewWidth, thumbnails);
     public string Format => Item.Media.Type.Kind == MediaKind.Unknown ? "?" : Item.Media.Type.Format;
     public string Kind => Item.Media.Type.Kind.ToString();
     public string Date => Item.Media.Date.Value == DateTime.MinValue ? "" : Item.Media.Date.Value.ToString("yyyy-MM-dd HH:mm");
@@ -48,6 +48,7 @@ public sealed partial class PlanRow(PlanItem item, string targetRoot, ThumbnailS
     public string Category => Item.Category.ToString();
     public string Destination => Item.Destination is null ? "" : Path.GetRelativePath(targetRoot, Item.Destination);
     public string Note => Item.Note;
+    public string Limits => Item.Media.Type.Describe();
     public bool IsBroken => Item.Category == PlanCategory.Broken;
     public Defect Defect => Item.Media.Defect;
     public string Problem => Defect.Describe();

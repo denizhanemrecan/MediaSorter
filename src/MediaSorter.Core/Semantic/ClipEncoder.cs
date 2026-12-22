@@ -1,5 +1,6 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
+using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Semantic;
@@ -126,16 +127,9 @@ public sealed class ClipEncoder : IDisposable
 
     private async Task<float[]?> PreprocessAsync(string path, CancellationToken ct)
     {
-        var result = await _ffmpeg.RunFfmpegAsync(
-        [
-            "-v", "error", "-i", path, "-frames:v", "1",
-            "-vf", $"scale={InputSize}:{InputSize}:force_original_aspect_ratio=increase:flags=bicubic,crop={InputSize}:{InputSize}",
-            "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"
-        ], ct, binaryStdout: true);
-
-        if (result.ExitCode != 0 || result.StdOutBytes is not { Length: InputSize * InputSize * 3 } rgb)
-            return null;
-        return ToNormalizedPlanes(rgb);
+        var filter = $"scale={InputSize}:{InputSize}:force_original_aspect_ratio=increase:flags=bicubic,crop={InputSize}:{InputSize}";
+        var rgb = await _ffmpeg.ReadRgbAsync(path, FileTypeDetector.Detect(path).Format, filter, InputSize * InputSize * 3, ct).ConfigureAwait(false);
+        return rgb is null ? null : ToNormalizedPlanes(rgb);
     }
 
     private static float[] ToNormalizedPlanes(ReadOnlySpan<byte> rgb)

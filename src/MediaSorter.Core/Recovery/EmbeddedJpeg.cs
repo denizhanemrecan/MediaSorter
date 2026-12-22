@@ -10,6 +10,7 @@ public static class EmbeddedJpeg
     private const int MinSide = 32;
     private const int MinBytes = 1024;
     private const int MaxHeaderSegments = 64;
+    private const byte Lossless = 0xC3;
 
     public static List<JpegSpan> Find(ReadOnlySpan<byte> data, int from = 0)
     {
@@ -71,6 +72,8 @@ public static class EmbeddedJpeg
                 return null;
             int length = BinaryPrimitives.ReadUInt16BigEndian(data[(p + 2)..]);
             if (length < 2 || p + 2 + length > data.Length)
+                return null;
+            if (marker == Lossless)
                 return null;
             if (IsFrameHeader(marker) && length >= 7)
             {

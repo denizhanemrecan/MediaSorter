@@ -15,6 +15,8 @@ public sealed partial class InboxViewModel : ObservableObject
     [ObservableProperty] private bool _isOpen;
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private string _waitingFiles = "";
+    [ObservableProperty] private bool _namesByDate;
+    [ObservableProperty] private bool _setsClutterAside;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFolders), nameof(CanSort))]
@@ -43,6 +45,8 @@ public sealed partial class InboxViewModel : ObservableObject
         _inbox = settings.Inbox;
         _targetRoot = settings.TargetRoot;
         _isEnabled = settings.Enabled;
+        _namesByDate = settings.NamesByDate;
+        _setsClutterAside = settings.SetsClutterAside;
     }
 
     public bool HasFolders => Inbox.Length > 0 && TargetRoot.Length > 0;
@@ -59,7 +63,8 @@ public sealed partial class InboxViewModel : ObservableObject
         }
     }
 
-    private InboxJob Job => new(Inbox, TargetRoot);
+    private InboxSettings Settings => new() { Inbox = Inbox, TargetRoot = TargetRoot, Enabled = IsEnabled, NamesByDate = NamesByDate, SetsClutterAside = SetsClutterAside };
+    private InboxJob Job => Settings.Job;
     private bool IsIdle => !IsWorking;
     public bool CanSort => IsIdle && HasFolders;
     private bool HasTarget => IsIdle && TargetRoot.Length > 0;
@@ -149,7 +154,10 @@ public sealed partial class InboxViewModel : ObservableObject
         Message = enabled ? "On. The first look is in about a minute." : "Off.";
     }
 
-    private void Save() => new InboxSettings { Inbox = Inbox, TargetRoot = TargetRoot, Enabled = IsEnabled }.Save();
+    private void Save() => Settings.Save();
+
+    partial void OnNamesByDateChanged(bool value) => Save();
+    partial void OnSetsClutterAsideChanged(bool value) => Save();
 
     private async Task WorkAsync(string startMessage, Func<Task> work)
     {
@@ -190,6 +198,7 @@ public sealed partial class InboxViewModel : ObservableObject
             return;
         var result = report.Result;
         var parts = new List<string> { result.Problem ?? $"{result.Sorted:N0} sorted" };
+        if (result.SetAside > 0) parts.Add($"{result.SetAside:N0} screenshots or WhatsApp files, moved to Set aside");
         if (result.Duplicates > 0) parts.Add($"{result.Duplicates:N0} already in the Gallery, set aside in Duplicates");
         if (result.Broken > 0) parts.Add($"{result.Broken:N0} damaged, moved to Broken");
         if (result.Damaged > 0) parts.Add($"{result.Damaged:N0} look damaged and wait a day in the inbox");

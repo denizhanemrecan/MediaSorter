@@ -13,6 +13,9 @@
     <ProjectReference Include="..\..\src\MediaSorter.Cli\MediaSorter.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="Samples/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

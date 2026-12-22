@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using MediaSorter.Core.Analysis;
 
@@ -8,6 +9,12 @@ public sealed record GrayImage(byte[] Pixels, int Width, int Height, bool HasErr
 
 public sealed partial class FfmpegTools
 {
+    private const double PreviewSeconds = 1;
+    private static readonly double[] SampledShares = [0.15, 0.5, 0.85];
+    private static readonly string[] TileDecoders = ["[hevc @", "[libdav1d @"];
+
+    private sealed record FrameInput(string[] Args, byte[]? Stdin = null);
+
     public string Ffmpeg { get; }
     public string Ffprobe { get; }
 
@@ -39,10 +46,10 @@ public sealed partial class FfmpegTools
 
     public async Task<HealthReport> ProbeAsync(string path, CancellationToken ct)
     {
-        var r = await ProcessRunner.RunAsync(Ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], null, ct).ConfigureAwait(false);
+        var r = await ProbeDurationAsync(path, ct).ConfigureAwait(false);
         if (r.ExitCode != 0)
             return HealthReport.Broken(FirstLine(r.StdErr, "ffprobe failed"));
-        if (!double.TryParse(r.StdOut.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var duration) || duration <= 0)
+        if (DurationIn(r) is null)
             return HealthReport.Broken("no playable duration");
 
         var decode = await RunFfmpegAsync(["-v", "error", "-skip_frame", "nokey", "-i", path, "-map", "0:v:0?", "-f", "null", "-"], ct).ConfigureAwait(false);
@@ -51,6 +58,12 @@ public sealed partial class FfmpegTools
             .ToArray();
         return errors.Length == 0 ? HealthReport.Ok : HealthReport.Broken($"corrupt video data: {errors[0]}");
     }
+
+    private Task<ProcessResult> ProbeDurationAsync(string path, CancellationToken ct) =>
+        ProcessRunner.RunAsync(Ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], null, ct);
+
+    private static double? DurationIn(ProcessResult probe) =>
+        double.TryParse(probe.StdOut.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var duration) && duration > 0 ? duration : null;
 
     public async Task<IReadOnlyList<string>> DecodeImageErrorsAsync(string path, CancellationToken ct, bool ignoreTruncation = false, string? format = null)
     {
@@ -67,16 +80,39 @@ public sealed partial class FfmpegTools
 
     public async Task<GrayImage?> DecodeGrayAsync(string path, string format, int side, CancellationToken ct)
     {
-        var scale = $"showinfo,scale={side}:{side}:flags=area,format=gray";
-        foreach (var input in ImageInputs(path, format, scale))
-        {
-            var r = await ProcessRunner.RunAsync(Ffmpeg, ["-hide_banner", "-nostdin", "-v", "level+info", .. input, "-frames:v", "1", "-f", "rawvideo", "-"],
-                null, ct, binaryStdout: true).ConfigureAwait(false);
-            var size = ShowInfoSizePattern().Match(r.StdErr);
-            if (r.StdOutBytes?.Length == side * side && size.Success)
-                return new GrayImage(r.StdOutBytes, int.Parse(size.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(size.Groups[2].Value, CultureInfo.InvariantCulture), HasImageErrors(r.StdErr));
-        }
+        foreach (var input in ImageInputs(path, format, GrayFilter(side)))
+            if (await DecodeGrayAsync(new FrameInput(input), side, ct).ConfigureAwait(false) is { } image)
+                return image;
         return null;
+    }
+
+    public async IAsyncEnumerable<GrayImage> SampleGrayAsync(string path, FileType type, int side, [EnumeratorCancellation] CancellationToken ct)
+    {
+        double[] moments = [0];
+        if (type.Kind == MediaKind.Video)
+        {
+            var duration = DurationIn(await ProbeDurationAsync(path, ct).ConfigureAwait(false)) ?? 0;
+            moments = [.. SampledShares.Select(s => s * duration)];
+        }
+        foreach (var moment in moments)
+            foreach (var input in await FrameInputsAsync(path, type.Format, GrayFilter(side), moment, ct).ConfigureAwait(false))
+                if (!(type.IsRaw && input.Stdin is null) && await DecodeGrayAsync(input, side, ct).ConfigureAwait(false) is { } image)
+                {
+                    yield return image;
+                    break;
+                }
+    }
+
+    private static string GrayFilter(int side) => $"showinfo,scale={side}:{side}:flags=area,format=gray";
+
+    private async Task<GrayImage?> DecodeGrayAsync(FrameInput input, int side, CancellationToken ct)
+    {
+        var r = await ProcessRunner.RunAsync(Ffmpeg, ["-hide_banner", "-nostdin", "-v", "level+info", .. input.Args, "-frames:v", "1", "-f", "rawvideo", "-"],
+            input.Stdin, ct, binaryStdout: true).ConfigureAwait(false);
+        var size = ShowInfoSizePattern().Match(r.StdErr);
+        return r.StdOutBytes?.Length == side * side && size.Success
+            ? new GrayImage(r.StdOutBytes, int.Parse(size.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(size.Groups[2].Value, CultureInfo.InvariantCulture), HasImageErrors(r.StdErr))
+            : null;
     }
 
     public async Task<byte[]?> DecodeJpegLumaAsync(string path, int left, int top, int width, int height, CancellationToken ct)
@@ -103,13 +139,41 @@ public sealed partial class FfmpegTools
 
     public async Task<byte[]?> RenderPreviewAsync(string path, string format, int width, CancellationToken ct)
     {
-        foreach (var input in ImageInputs(path, format, $"scale='min({width},iw)':-1"))
+        foreach (var input in await FrameInputsAsync(path, format, $"scale='min({width},iw)':-1", PreviewSeconds, ct).ConfigureAwait(false))
         {
-            var r = await RunFfmpegAsync(["-v", "error", .. input, "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-"], ct, binaryStdout: true).ConfigureAwait(false);
+            var r = await RunFfmpegAsync(["-v", "error", .. input.Args, "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-"], ct, input.Stdin, binaryStdout: true).ConfigureAwait(false);
             if (r.StdOutBytes is { Length: > 0 } png)
                 return png;
         }
         return null;
+    }
+
+    public async Task<byte[]?> ReadRgbAsync(string path, string format, string filter, int expectedBytes, CancellationToken ct)
+    {
+        foreach (var input in await FrameInputsAsync(path, format, filter, PreviewSeconds, ct).ConfigureAwait(false))
+        {
+            var r = await RunFfmpegAsync(["-v", "error", .. input.Args, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], ct, input.Stdin, binaryStdout: true).ConfigureAwait(false);
+            if (r.StdOutBytes?.Length == expectedBytes)
+                return r.StdOutBytes;
+        }
+        return null;
+    }
+
+    private static async Task<IReadOnlyList<FrameInput>> FrameInputsAsync(string path, string format, string filter, double seconds, CancellationToken ct)
+    {
+        if (DecoderByFormat.ContainsKey(format) || format is "HEIC" or "AVIF" or "JXL")
+            return ImageInputs(path, format, filter).Select(args => new FrameInput(args)).ToList();
+        if (format is not ("RAW" or "CR3"))
+            return
+            [
+                new(["-ss", seconds.ToString("0.###", CultureInfo.InvariantCulture), "-noaccurate_seek", "-i", path, "-map", "0:V:0", "-vf", filter]),
+                new(["-i", path, "-map", "0:V:0", "-vf", filter])
+            ];
+        if (await RawPreview.ReadAsync(path, ct).ConfigureAwait(false) is not { } preview)
+            return [new(["-f", "image2", "-pattern_type", "none", "-c:v", "tiff", "-i", path, "-vf", filter])];
+        return ImageOrientation.Filter(preview.Orientation) is { } turn
+            ? [new(["-noautorotate", "-f", "mjpeg", "-i", "pipe:0", "-vf", $"{turn},{filter}"], preview.Jpeg)]
+            : [new(["-f", "mjpeg", "-i", "pipe:0", "-vf", filter], preview.Jpeg)];
     }
 
     private static IEnumerable<string[]> ImageInputs(string path, string format, string filter)
@@ -121,6 +185,10 @@ public sealed partial class FfmpegTools
         else if (format is "HEIC" or "AVIF")
         {
             yield return ["-i", path, "-filter_complex", $"[0:g:0]{filter}"];
+            yield return ["-i", path, "-vf", filter];
+        }
+        else if (format == "JXL")
+        {
             yield return ["-i", path, "-vf", filter];
         }
     }
@@ -145,6 +213,8 @@ public sealed partial class FfmpegTools
 
     public async Task<HealthReport> VerifyImageAsync(string path, string format, CancellationToken ct)
     {
+        if (format is "HEIC" or "AVIF")
+            return await VerifyTilesAsync(path, ct).ConfigureAwait(false);
         var errors = await DecodeImageErrorsAsync(path, ct, format: format).ConfigureAwait(false);
         if (errors.Count == 0)
             return HealthReport.Ok;
@@ -153,6 +223,36 @@ public sealed partial class FfmpegTools
             return HealthReport.Ok;
         bool truncated = errors.Any(e => e.Contains("overread", StringComparison.Ordinal) || e.Contains("EOF", StringComparison.Ordinal));
         return HealthReport.Broken(truncated ? "image data ends early (truncated)" : "corrupt image data (decoder errors)");
+    }
+
+    private async Task<HealthReport> VerifyTilesAsync(string path, CancellationToken ct)
+    {
+        var r = await RunFfmpegAsync(["-v", "error", "-i", path, "-map", "0:v", "-f", "null", "-"], ct).ConfigureAwait(false);
+        return r.StdErr.Split('\n').Any(l => TileDecoders.Any(d => l.StartsWith(d, StringComparison.Ordinal)))
+            ? HealthReport.Broken("corrupt image data (decoder errors)")
+            : HealthReport.Ok;
+    }
+
+    public async Task<GrayImage?> DecodeDamagedAsync(string path, string format, string pngPath, CancellationToken ct)
+    {
+        foreach (var input in ImageInputs(path, format, "showinfo"))
+        {
+            var decoded = await RunFfmpegAsync(["-v", "info", "-y", "-err_detect", "ignore_err", "-flags", "+output_corrupt", .. input, "-frames:v", "1", "-update", "1", pngPath], ct).ConfigureAwait(false);
+            var size = ShowInfoSizePattern().Match(decoded.StdErr);
+            if (!size.Success || !File.Exists(pngPath))
+                continue;
+            var gray = await RunFfmpegAsync(["-v", "error", "-f", "image2", "-pattern_type", "none", "-i", pngPath, "-f", "rawvideo", "-pix_fmt", "gray", "-"], ct, binaryStdout: true).ConfigureAwait(false);
+            int width = int.Parse(size.Groups[1].Value, CultureInfo.InvariantCulture), height = int.Parse(size.Groups[2].Value, CultureInfo.InvariantCulture);
+            if (gray.StdOutBytes is { } pixels && pixels.Length == width * height)
+                return new GrayImage(pixels, width, height, HasErrors: true);
+        }
+        return null;
+    }
+
+    public async Task<bool> CropToPngAsync(string source, int rows, string output, CancellationToken ct)
+    {
+        await RunFfmpegAsync(["-v", "error", "-y", "-f", "image2", "-pattern_type", "none", "-i", source, "-vf", $"crop=iw:{rows}:0:0", "-frames:v", "1", "-update", "1", output], ct).ConfigureAwait(false);
+        return File.Exists(output) && new FileInfo(output).Length > 0;
     }
 
     public async Task<int> CountVideoFramesAsync(string path, CancellationToken ct)

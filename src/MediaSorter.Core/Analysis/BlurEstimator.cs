@@ -4,23 +4,21 @@ public static class BlurEstimator
 {
     public const int Side = 1024;
 
-    private const int PixelCount = Side * Side;
     private const int TileSide = 64;
-    private const int TilesPerSide = Side / TileSide;
     private const int AveragingRadius = 4;
     private const double MinTexturedTileDeviation = 10;
     private const int MinTexturedTiles = 6;
     private const int SharpestTilesJudged = 6;
 
-    public static double? Estimate(ReadOnlySpan<byte> gray)
+    public static double? Estimate(ReadOnlySpan<byte> gray, int side = Side)
     {
-        if (gray.Length != PixelCount)
-            throw new ArgumentException($"Expected {Side}x{Side} pixels.", nameof(gray));
+        if (gray.Length != side * side)
+            throw new ArgumentException($"Expected {side}x{side} pixels.", nameof(gray));
 
-        var scores = new List<double>(TilesPerSide * TilesPerSide);
-        for (int y = 0; y < Side; y += TileSide)
-            for (int x = 0; x < Side; x += TileSide)
-                if (EstimateTile(gray, x, y) is { } score)
+        var scores = new List<double>(side / TileSide * (side / TileSide));
+        for (int y = 0; y < side; y += TileSide)
+            for (int x = 0; x < side; x += TileSide)
+                if (EstimateTile(gray, x, y, side) is { } score)
                     scores.Add(score);
         if (scores.Count < MinTexturedTiles)
             return null;
@@ -28,11 +26,11 @@ public static class BlurEstimator
         return scores.Take(SharpestTilesJudged).Average();
     }
 
-    private static double? EstimateTile(ReadOnlySpan<byte> gray, int left, int top)
+    private static double? EstimateTile(ReadOnlySpan<byte> gray, int left, int top, int side)
     {
         double sum = 0, squares = 0;
         for (int y = top; y < top + TileSide; y++)
-            foreach (var v in gray.Slice(y * Side + left, TileSide))
+            foreach (var v in gray.Slice(y * side + left, TileSide))
             {
                 sum += v;
                 squares += v * v;
@@ -40,7 +38,7 @@ public static class BlurEstimator
         const int pixels = TileSide * TileSide;
         if (Math.Sqrt(Math.Max(0, squares / pixels - sum / pixels * (sum / pixels))) < MinTexturedTileDeviation)
             return null;
-        return Math.Max(GradientKeptAfterBlurring(gray, top * Side + left, 1, Side), GradientKeptAfterBlurring(gray, top * Side + left, Side, 1));
+        return Math.Max(GradientKeptAfterBlurring(gray, top * side + left, 1, side), GradientKeptAfterBlurring(gray, top * side + left, side, 1));
     }
 
     private static double GradientKeptAfterBlurring(ReadOnlySpan<byte> gray, int origin, int step, int lineStep)

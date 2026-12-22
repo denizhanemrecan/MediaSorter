@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Recovery;
@@ -45,6 +46,26 @@ public sealed class VideoRecovery(FfmpegTools ffmpeg)
 
     public async Task<RecoveryResult> RecoverAsync(string input, string outputPath, RecoveryOptions options, IProgress<string>? progress, CancellationToken ct)
     {
+        var type = FileTypeDetector.Detect(input);
+        var result = type.Kind == MediaKind.Video && !type.IsIsoBmff
+            ? await SaveReadablePartAsync(input, type, Path.ChangeExtension(outputPath, ".mkv"), progress, ct).ConfigureAwait(false)
+            : await RebuildAsync(input, outputPath, options, progress, ct).ConfigureAwait(false);
+        if (result is { Success: true, OutputPath: { } saved })
+            File.SetLastWriteTime(saved, File.GetLastWriteTime(input));
+        return result;
+    }
+
+    private async Task<RecoveryResult> SaveReadablePartAsync(string input, FileType type, string outputPath, IProgress<string>? progress, CancellationToken ct)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+        int frames = await TrySalvageRemuxAsync(input, outputPath, ct).ConfigureAwait(false);
+        var message = frames > 0 ? $"Saved {frames:N0} readable frames of the {type.Format} video." : $"No readable frames are left in this {type.Format} video.";
+        progress?.Report(message);
+        return new RecoveryResult(frames > 0, message, frames > 0 ? outputPath : null, null, 0, frames, false, [message]);
+    }
+
+    private async Task<RecoveryResult> RebuildAsync(string input, string outputPath, RecoveryOptions options, IProgress<string>? progress, CancellationToken ct)
+    {
         var log = new List<string>();
         void Log(string message)
         {
@@ -87,7 +108,7 @@ public sealed class VideoRecovery(FfmpegTools ffmpeg)
             switch (NalScanner.Identify(data, start, end))
             {
                 case VideoCodecGuess.Hevc:
-                    return Fail("Video is HEVC (H.265); rebuilding HEVC parameter sets is not supported yet.");
+                    return Fail("This video is HEVC (H.265) and its index is missing. HEVC can't be rebuilt without it.");
                 case VideoCodecGuess.None:
                     return Fail("No recognizable H.264 stream inside the file (codec may be legacy, e.g. Sorenson/MPEG-4 Part 2, or the data is encrypted/overwritten).");
             }
@@ -307,7 +328,7 @@ public sealed class VideoRecovery(FfmpegTools ffmpeg)
 
     private async Task<int> TrySalvageRemuxAsync(string input, string outputPath, CancellationToken ct)
     {
-        await ffmpeg.RunFfmpegAsync(["-v", "error", "-y", "-err_detect", "ignore_err", "-i", input, "-c", "copy", "-movflags", "+faststart", outputPath], ct).ConfigureAwait(false);
+        await ffmpeg.RunFfmpegAsync(["-v", "error", "-y", "-fflags", "+genpts", "-err_detect", "ignore_err", "-i", input, "-c", "copy", "-movflags", "+faststart", outputPath], ct).ConfigureAwait(false);
         if (!File.Exists(outputPath))
             return 0;
         int frames = await ffmpeg.CountVideoFramesAsync(outputPath, ct).ConfigureAwait(false);

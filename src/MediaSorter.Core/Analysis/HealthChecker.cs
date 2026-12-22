@@ -26,8 +26,9 @@ public sealed record VerifyOptions(FfmpegTools? Ffmpeg, bool DecodePhotos, bool 
 public static class HealthChecker
 {
     private const long MaxHarmlessTrailingBytes = 64 * 1024;
+    private const int BlankedRunBytes = 4096;
     private const int TrailingSampleBytes = 1024 * 1024;
-    private static readonly string[] DecodableStills = ["JPEG", "PNG", "GIF", "WEBP", "BMP", "TIFF"];
+    private static readonly string[] DecodableStills = ["JPEG", "PNG", "GIF", "WEBP", "BMP", "TIFF", "HEIC", "AVIF"];
 
     public static async Task<HealthReport> CheckAsync(string path, FileType type, VerifyOptions verify, CancellationToken ct)
     {
@@ -38,8 +39,10 @@ public static class HealthChecker
                 "JPEG" => CheckJpeg(path),
                 "PNG" => CheckPng(path),
                 _ when type.IsIsoBmff => CheckIsoBmff(path, type),
-                _ => HealthReport.Ok
+                _ => FileCompleteness.Check(path, type)
             };
+            if (!report.IsBroken && type.Format is ("HEIC" or "AVIF" or "WEBP" or "JXL"))
+                report = CheckForBlankedData(path);
             if (report.IsBroken || verify.Ffmpeg is null)
                 return report;
 
@@ -54,6 +57,11 @@ public static class HealthChecker
             return HealthReport.Broken($"unreadable: {ex.Message}");
         }
     }
+
+    private static HealthReport CheckForBlankedData(string path) =>
+        File.ReadAllBytes(path).AsSpan().IndexOf(new byte[BlankedRunBytes]) >= 0
+            ? HealthReport.Broken("part of the picture data is blank")
+            : HealthReport.Ok;
 
     private static HealthReport CheckJpeg(string path)
     {

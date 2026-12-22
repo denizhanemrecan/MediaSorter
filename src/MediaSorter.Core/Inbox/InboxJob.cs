@@ -25,17 +25,22 @@ public sealed record InboxJob(string Inbox, string TargetRoot)
             return "The inbox can't be inside the Gallery itself.";
         if (ProtectedFolders().Any(f => IsInside(WithSeparator(f), inbox))
             || SystemFolders().Any(f => IsInside(inbox, WithSeparator(f))))
-            return "This folder belongs to Windows or your user account. Choose or make a separate one.";
+            return "This folder belongs to the system or your user account. Choose or make a separate one.";
         return null;
     }
 
     private static readonly string[] ManagedFolders =
         ["Gallery", "Broken", "Other", "Junk", Planner.StateFolder, Planner.RecoveredFolder, Planner.DuplicatesFolder, Planner.SetAsideFolder];
 
+    private static readonly string[] UnixSystemFolders =
+        ["/bin", "/boot", "/dev", "/etc", "/lib", "/proc", "/sbin", "/sys", "/usr", "/Applications", "/Library", "/System"];
+
     private static IEnumerable<string> ProtectedFolders() =>
         SystemFolders().Append(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)).Where(f => f.Length > 0);
 
-    private static IEnumerable<string> SystemFolders() => new[]
+    private static IEnumerable<string> SystemFolders() => OperatingSystem.IsWindows() ? WindowsSystemFolders() : UnixSystemFolders;
+
+    private static IEnumerable<string> WindowsSystemFolders() => new[]
     {
         Environment.SpecialFolder.Windows, Environment.SpecialFolder.ProgramFiles,
         Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.CommonApplicationData

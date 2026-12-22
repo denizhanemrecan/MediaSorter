@@ -14,6 +14,8 @@ public static partial class LayoutTemplate
 
     public static readonly IReadOnlyList<string> Tokens = ["{Year}", "{Month}", "{MonthNum}", "{MonthName}", "{Day}", "{Kind}", "{Source}", "{Format}"];
 
+    private const string ReservedCharacters = "<>:\"/\\|?*";
+
     public static string Expand(string template, DateTime date, MediaKind kind, DateSource source, string format)
     {
         var expanded = TokenPattern().Replace(template, m => m.Groups[1].Value.ToLowerInvariant() switch
@@ -47,11 +49,8 @@ public static partial class LayoutTemplate
         return null;
     }
 
-    private static string Sanitize(string segment)
-    {
-        var invalid = Path.GetInvalidFileNameChars();
-        return new string(segment.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim('.', ' ');
-    }
+    private static string Sanitize(string segment) =>
+        new string(segment.Select(c => c < ' ' || ReservedCharacters.Contains(c) ? '_' : c).ToArray()).Trim('.', ' ');
 
     [GeneratedRegex(@"\{(\w+)\}")]
     private static partial Regex TokenPattern();

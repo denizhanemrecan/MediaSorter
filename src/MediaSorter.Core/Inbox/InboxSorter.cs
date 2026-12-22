@@ -95,7 +95,7 @@ public static class InboxSorter
         }, progress, ct).ConfigureAwait(false);
 
         var moves = new List<PendingMove>();
-        var kinds = new Dictionary<string, PlanItem>(StringComparer.OrdinalIgnoreCase);
+        var kinds = new Dictionary<string, PlanItem>(PathRules.Comparer);
         var errors = new List<string>();
         foreach (var item in plan.Items)
         {
@@ -136,7 +136,7 @@ public static class InboxSorter
 
     private static Dictionary<string, InboxEntry> Observe(string inbox, Dictionary<string, InboxEntry> known, CancellationToken ct)
     {
-        var entries = new Dictionary<string, InboxEntry>(StringComparer.OrdinalIgnoreCase);
+        var entries = new Dictionary<string, InboxEntry>(PathRules.Comparer);
         foreach (var file in Enumerate(inbox, ct))
             entries[file.FullName] = known.TryGetValue(file.FullName, out var old) && old.Size == file.Length && old.ModifiedUtc == file.LastWriteTimeUtc
                 ? old
@@ -160,7 +160,7 @@ public static class InboxSorter
                     if ((sub.Attributes & FileAttributes.ReparsePoint) == 0)
                         pending.Push(sub);
                 }
-                else if (entry is FileInfo file && !entry.Name.StartsWith('~') && !PartialExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase))
+                else if (entry is FileInfo { LinkTarget: null } file && !entry.Name.StartsWith('~') && !PartialExtensions.Contains(file.Extension, StringComparer.OrdinalIgnoreCase))
                 {
                     yield return file;
                 }

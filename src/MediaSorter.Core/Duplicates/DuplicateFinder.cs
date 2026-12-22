@@ -26,11 +26,11 @@ public static partial class DuplicateFinder
         if (FfmpegTools.Locate(options.FfmpegDirectory) is not { } ffmpeg)
             return new DuplicateReport(exact, [], files.Count, "ffmpeg not found");
 
-        var extras = exact.SelectMany(g => g.Extras).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var extras = exact.SelectMany(g => g.Extras).Select(f => f.Path).ToHashSet(PathRules.Comparer);
         var distinct = files.Where(f => !extras.Contains(f.Path)).ToList();
         var photos = await SelectAsync(distinct, (f, token) => ReadPhotoAsync(f, ffmpeg, token), "Reading photos", options.MaxParallelism, progress, ct).ConfigureAwait(false);
         var samePixels = await FindSamePixelsAsync(photos, ffmpeg, options.MaxParallelism, progress, ct).ConfigureAwait(false);
-        var samePixelExtras = samePixels.SelectMany(g => g.Extras).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var samePixelExtras = samePixels.SelectMany(g => g.Extras).Select(f => f.Path).ToHashSet(PathRules.Comparer);
         var similar = FindSimilar(photos.Where(p => !samePixelExtras.Contains(p.File.Path)), progress, ct);
         return new DuplicateReport(exact, similar, files.Count) { SamePixels = samePixels };
     }
@@ -39,7 +39,7 @@ public static partial class DuplicateFinder
     {
         var target = Path.GetFullPath(options.TargetRoot);
         var excluded = new[] { Planner.StateFolder, Planner.DuplicatesFolder }.Select(f => Path.Combine(target, f) + Path.DirectorySeparatorChar).ToArray();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(PathRules.Comparer);
         var result = new List<DuplicateFile>();
         foreach (var source in options.Sources.Select(Path.GetFullPath))
         {

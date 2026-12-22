@@ -9,7 +9,7 @@ public static class VerifiedMove
 
     public static async Task MoveAsync(string source, string destination, CancellationToken ct, string? stagingDirectory = null)
     {
-        if (OnSameDrive(source, destination))
+        if (Volume.IsShared(source, destination))
         {
             await Task.Run(() => File.Move(source, destination, overwrite: false), ct).ConfigureAwait(false);
             return;
@@ -68,9 +68,6 @@ public static class VerifiedMove
         target.Flush(flushToDisk: true);
         return hash.GetHashAndReset();
     }
-
-    private static bool OnSameDrive(string a, string b) =>
-        string.Equals(Path.GetPathRoot(Path.GetFullPath(a)), Path.GetPathRoot(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
 
     private static void TryDelete(string path)
     {

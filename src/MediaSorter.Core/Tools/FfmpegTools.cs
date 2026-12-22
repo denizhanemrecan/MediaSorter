@@ -49,7 +49,7 @@ public sealed partial class FfmpegTools
 
     public async Task<IReadOnlyList<string>> DecodeImageErrorsAsync(string path, CancellationToken ct, bool ignoreTruncation = false, string? format = null)
     {
-        List<string> args = ["-v", "error", "-noautorotate", "-f", "image2"];
+        List<string> args = ["-v", "error", "-noautorotate", "-f", "image2", "-pattern_type", "none"];
         if (format is not null && DecoderByFormat.TryGetValue(format, out var decoder))
             args.AddRange(["-c:v", decoder]);
         args.AddRange(["-i", path, "-frames:v", "1", "-f", "null", "-"]);
@@ -147,6 +147,8 @@ public sealed partial class FfmpegTools
 
     private static string ExeName(string name) => OperatingSystem.IsWindows() ? name + ".exe" : name;
 
+    private static readonly string[] UnixInstallDirectories = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/snap/bin"];
+
     private static IEnumerable<string> CandidateDirectories(string? configured)
     {
         if (!string.IsNullOrWhiteSpace(configured))
@@ -158,7 +160,11 @@ public sealed partial class FfmpegTools
             yield return dir.Trim('"');
 
         if (!OperatingSystem.IsWindows())
+        {
+            foreach (var dir in UnixInstallDirectories)
+                yield return dir;
             yield break;
+        }
 
         var wingetPackages = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Packages");
         if (System.IO.Directory.Exists(wingetPackages))

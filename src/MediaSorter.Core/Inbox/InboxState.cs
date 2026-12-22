@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaSorter.Core.Planning;
+using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Inbox;
 
@@ -24,11 +25,11 @@ internal static class InboxState
         try
         {
             var json = File.ReadAllText(Path.Combine(stateDirectory, FileName));
-            return new(JsonSerializer.Deserialize<Dictionary<string, InboxEntry>>(json) ?? [], StringComparer.OrdinalIgnoreCase);
+            return new(JsonSerializer.Deserialize<Dictionary<string, InboxEntry>>(json) ?? [], PathRules.Comparer);
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
-            return new(StringComparer.OrdinalIgnoreCase);
+            return new(PathRules.Comparer);
         }
     }
 

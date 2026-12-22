@@ -11,7 +11,7 @@ public sealed class RunLock : IDisposable
         Directory.CreateDirectory(stateDirectory);
         try
         {
-            return new RunLock(new FileStream(Path.Combine(stateDirectory, name + ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose));
+            return new RunLock(new FileStream(Path.Combine(stateDirectory, name + ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, OperatingSystem.IsWindows() ? FileOptions.DeleteOnClose : FileOptions.None));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -1,4 +1,5 @@
 using MediaSorter.Core.Planning;
+using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Duplicates;
 
@@ -6,7 +7,7 @@ public static class DuplicateMover
 {
     public static async Task<ExecutionResult> MoveAsync(IReadOnlyList<DuplicateMove> moves, string targetRoot, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
-        var moving = moves.Select(m => m.File.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var moving = moves.Select(m => m.File.Path).ToHashSet(PathRules.Comparer);
         if (moves.FirstOrDefault(m => moving.Contains(m.Kept.Path)) is { } conflict)
             throw new ArgumentException($"{conflict.Kept.Path} is both kept and moved.", nameof(moves));
 

@@ -2,6 +2,7 @@ using System.Numerics.Tensors;
 using System.Text;
 using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Planning;
+using MediaSorter.Core.Tools;
 
 namespace MediaSorter.Core.Semantic;
 
@@ -19,7 +20,7 @@ public sealed class EmbeddingIndex
     private const int BatchSize = 16;
 
     private readonly string _root;
-    private readonly Dictionary<string, IndexEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IndexEntry> _entries = new(PathRules.Comparer);
 
     private EmbeddingIndex(string root) => _root = root;
 
@@ -75,12 +76,12 @@ public sealed class EmbeddingIndex
     {
         var stateFolder = Path.Combine(_root, Planner.StateFolder);
         var current = Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
-            .Where(f => !f.StartsWith(stateFolder, StringComparison.OrdinalIgnoreCase))
+            .Where(f => !f.StartsWith(stateFolder, PathRules.Comparison))
             .Where(f => FileTypeDetector.Detect(f).Kind == MediaKind.Photo)
             .Select(f => (Full: f, Info: new FileInfo(f), Relative: Path.GetRelativePath(_root, f)))
             .ToList();
 
-        var seen = new HashSet<string>(current.Select(c => c.Relative), StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(current.Select(c => c.Relative), PathRules.Comparer);
         var removed = _entries.Keys.Where(k => !seen.Contains(k)).ToList();
         foreach (var key in removed)
             _entries.Remove(key);
@@ -122,7 +123,7 @@ public sealed class EmbeddingIndex
     {
         if (!_entries.TryGetValue(relativePath, out var anchor))
             throw new ArgumentException($"{relativePath} is not in the index.");
-        return Search(anchor.Vector, top + 1).Where(h => !string.Equals(h.Path, anchor.RelativePath, StringComparison.OrdinalIgnoreCase)).Take(top).ToList();
+        return Search(anchor.Vector, top + 1).Where(h => !string.Equals(h.Path, anchor.RelativePath, PathRules.Comparison)).Take(top).ToList();
     }
 
     public IReadOnlyList<SimilarPair> NearDuplicates(float threshold, CancellationToken ct = default)

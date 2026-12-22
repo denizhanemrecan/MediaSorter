@@ -12,7 +12,7 @@ public sealed class Planner
     public const string DuplicatesFolder = "Duplicates";
     public const string SetAsideFolder = "Set aside";
 
-    private readonly Dictionary<string, byte[]> _hashCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, byte[]> _hashCache = new(StringComparer.Ordinal);
 
     public async Task<SortPlan> BuildAsync(SortOptions options, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
@@ -241,7 +241,7 @@ public sealed class Planner
             IgnoreInaccessible = true,
             AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint
         };
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(PathRules.Comparer);
         var result = new List<string>();
         foreach (var source in sources)
         {
@@ -256,7 +256,7 @@ public sealed class Planner
             foreach (var file in System.IO.Directory.EnumerateFiles(root, "*", options))
             {
                 ct.ThrowIfCancellationRequested();
-                if (excludedRoots.Any(r => file.StartsWith(r, StringComparison.OrdinalIgnoreCase)))
+                if (excludedRoots.Any(r => file.StartsWith(r, PathRules.Comparison)))
                     continue;
                 if (Path.GetFileName(file) is "desktop.ini" or "Thumbs.db" or ".DS_Store")
                     continue;

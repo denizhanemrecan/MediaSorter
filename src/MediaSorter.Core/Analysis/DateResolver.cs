@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using MetadataExtractor;
 using MetadataDirectory = MetadataExtractor.Directory;
@@ -86,6 +87,7 @@ public static partial class DateResolver
     public static bool TryFromFileName(string name, out DateTime value)
     {
         value = default;
+        name = name.Normalize(NormalizationForm.FormC);
         var m = NumericDatePattern().Match(name);
         if (m.Success && TryBuild(m.Groups["y"].Value, m.Groups["m"].Value, m.Groups["d"].Value, m.Groups["H"].Value, m.Groups["M"].Value, m.Groups["S"].Value, out value))
             return true;

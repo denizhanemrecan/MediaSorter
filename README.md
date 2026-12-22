@@ -98,8 +98,9 @@ On a hand-labelled set of 206 images and 22 queries, the first result was correc
 | `MediaSorter.Core` | Detection, dates, planning, duplicates, inbox, search and recovery |
 | `MediaSorter.App` | WPF desktop app |
 | `MediaSorter.Cli` | Command line tool |
+| `MediaSorter.Core.Tests` | Tests for sorting, dates, undo, duplicates and the inbox |
 
-Build with `dotnet build -c Release`.
+Build with `dotnet build -c Release` and test with `dotnet test`. Core, the command line tool and the tests also run on Linux and macOS in CI; the app itself is Windows only for now.
 
 ## License
 

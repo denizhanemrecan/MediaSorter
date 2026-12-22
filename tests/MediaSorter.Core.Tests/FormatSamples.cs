@@ -83,7 +83,8 @@ internal sealed class FormatSamples(TempFolder temp)
 
     public static byte[] WithOtherInfo(string extension, byte[] file) => extension switch
     {
-        "heic" or "avif" or "jxl" or "cr3" or "mov" or "mp4" or "m4v" or "3gp" => [.. file, .. Box("free", new byte[40])],
+        "heic" or "avif" or "cr3" or "mov" or "mp4" or "m4v" or "3gp" => [.. file, .. Box("free", new byte[40])],
+        "jxl" when file.AsSpan().IndexOf("jxlc"u8) is > 0 and var picture => [.. file[..(picture - 4)], .. Box("xml ", new byte[40]), .. file[(picture - 4)..]],
         "ts" => [.. file, .. NullPacket()],
         "m2ts" => [.. file, 0, 0, 0, 0, .. NullPacket()],
         "mkv" or "webm" => [.. file, 0xEC, 0x88, .. new byte[8]],

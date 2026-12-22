@@ -33,7 +33,7 @@ public class DuplicateFormatTests
             Assert.Single(report.Exact);
             return;
         }
-        Assert.Empty(report.OnlyCheckedForIdentical);
+        Assert.True(report.OnlyCheckedForIdentical.Count == 0, await FfmpegSupport.DescribeUnreadableAsync(format, whole, same, small));
         var exact = Assert.Single(report.Exact);
         Assert.Equal(copy, Assert.Single(exact.Extras).Path);
         Assert.True(report.SamePixels.Count == 1, isVideo ? await FormatSamples.DescribeStreamsAsync(whole, same) : extension);

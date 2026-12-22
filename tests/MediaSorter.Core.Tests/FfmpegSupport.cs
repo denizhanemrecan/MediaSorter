@@ -21,6 +21,14 @@ internal static class FfmpegSupport
     private static async Task<bool> IsOlderThanAsync(int major) =>
         Regex.Match(await RunAsync("-version"), @"version n?(\d+)\.") is { Success: true } version && int.Parse(version.Groups[1].Value, CultureInfo.InvariantCulture) < major;
 
+    public static async Task<string> DescribeUnreadableAsync(string format, params string[] paths)
+    {
+        var unreadable = new List<string>();
+        foreach (var path in paths)
+            unreadable.Add($"{Path.GetFileName(path)}: decodes {await FfmpegTools.Locate()!.DecodeGrayAsync(path, format, 32, CancellationToken.None) is { HasErrors: false }}, pixels {await FfmpegTools.Locate()!.HashPixelsAsync(path, format, CancellationToken.None) is not null}");
+        return string.Join("; ", unreadable);
+    }
+
     private static async Task<string> RunAsync(string option) =>
         (await FfmpegTools.Locate()!.RunFfmpegAsync([option], CancellationToken.None)).StdOut;
 }

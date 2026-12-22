@@ -1,8 +1,10 @@
 # MediaSorter
 
-**Give it a folder, get an organised gallery.** MediaSorter is a Windows app that sorts photos and videos by the date they were taken, sets duplicates aside and rescues damaged files. Everything runs on your PC; nothing is uploaded.
+**Give it a folder, get an organised gallery.** MediaSorter is a desktop app for Windows, Linux and macOS (beta) that sorts photos and videos by the date they were taken, sets duplicates aside and rescues damaged files. Everything runs on your computer; nothing is uploaded.
 
 [![build](https://github.com/denizhanemrecan/MediaSorter/actions/workflows/build.yml/badge.svg)](https://github.com/denizhanemrecan/MediaSorter/actions/workflows/build.yml) [![release](https://img.shields.io/github/v/release/denizhanemrecan/MediaSorter)](https://github.com/denizhanemrecan/MediaSorter/releases) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+![The summary after checking a folder](docs/review.png)
 
 ## How it works
 
@@ -44,13 +46,15 @@ Your originals are safe: sorting copies files by default, nothing is deleted, an
 
 ## Install
 
-Download the latest Windows x64 build from [Releases](https://github.com/denizhanemrecan/MediaSorter/releases). No .NET install is needed. FFmpeg is needed for checking and recovery:
+Download the file for your system from [Releases](https://github.com/denizhanemrecan/MediaSorter/releases). No .NET install is needed. FFmpeg is needed for checking and recovery.
 
-```powershell
-winget install Gyan.FFmpeg
-```
+| System | Start | FFmpeg |
+|---|---|---|
+| **Windows** x64 | Unzip and open `app\MediaSorter.exe` | `winget install Gyan.FFmpeg` |
+| **Linux** x64 | Unpack and run `./install.sh`, then open MediaSorter from the app menu (`--uninstall` removes it) | `sudo apt install ffmpeg` |
+| **macOS** 12 or later (beta) | Unzip and move `MediaSorter.app` to Applications. It is not signed by Apple, so allow it once under System Settings › Privacy & Security | `brew install ffmpeg` |
 
-To build from source with shortcuts, install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and run this in the project folder (`-Uninstall` removes it):
+To build from source on Windows with shortcuts, install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and run this in the project folder (`-Uninstall` removes it):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File install.ps1
@@ -85,7 +89,7 @@ Run `mediasorter` without arguments for all options.
 <details>
 <summary>How search works</summary>
 
-Run `tools/download-models.ps1` once (about 150 MB). Photos are then indexed on your PC with a quantized CLIP ViT-B/32 model through ONNX Runtime, and only new or changed files are indexed again.
+Run `tools/download-models.ps1` (`.sh` on Linux and macOS) once (about 150 MB). Photos are then indexed on your PC with a quantized CLIP ViT-B/32 model through ONNX Runtime, and only new or changed files are indexed again.
 
 On a hand-labelled set of 206 images and 22 queries, the first result was correct for 20 queries (MRR 0.92, precision@5 0.74).
 
@@ -96,12 +100,13 @@ On a hand-labelled set of 206 images and 22 queries, the first result was correc
 | Project | Purpose |
 |---|---|
 | `MediaSorter.Core` | Detection, dates, planning, duplicates, inbox, search and recovery |
-| `MediaSorter.App` | WPF desktop app |
+| `MediaSorter.App` | Desktop app for all three systems, built with Avalonia |
 | `MediaSorter.Cli` | Command line tool |
 | `MediaSorter.Core.Tests` | Tests for sorting, dates, undo, duplicates and the inbox |
+| `MediaSorter.App.Tests` | Tests that use the real interface without a screen |
 
-Build with `dotnet build -c Release` and test with `dotnet test`. Core, the command line tool and the tests also run on Linux and macOS in CI; the app itself is Windows only for now.
+Build with `dotnet build -c Release` and test with `dotnet test`. `packaging/package.sh linux-x64 1.0.0` builds the Linux package; `osx-arm64` and `osx-x64` build the macOS ones on a Mac. Every push is built, tested and started on all three systems.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Icons: [Fluent UI System Icons](THIRD-PARTY-NOTICES.md).

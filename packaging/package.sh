@@ -8,7 +8,8 @@ name="MediaSorter-v$version-$rid"
 out="$root/dist/$name"
 
 rm -rf "$out"
-mkdir -p "$out"
+mkdir -p "$out/tools"
+cp "$root/tools/download-models.sh" "$out/tools/"
 
 publish() {
     dotnet publish "$root/src/$1" -c Release -r "$rid" --self-contained -p:DebugType=none -o "$2"

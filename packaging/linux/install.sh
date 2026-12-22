@@ -16,9 +16,9 @@ if [ "${1:-}" = "--uninstall" ]; then
     exit 0
 fi
 
-rm -rf "$app"
+rm -rf "$app/app" "$app/cli"
 mkdir -p "$app" "$bin" "$launchers"
-cp -R "$here/app" "$here/cli" "$app/"
+cp -R "$here/app" "$here/cli" "$here/tools" "$app/"
 ln -sf "$app/cli/mediasorter" "$bin/mediasorter"
 cat > "$launchers/mediasorter.desktop" <<EOF
 [Desktop Entry]

@@ -23,7 +23,7 @@ public sealed class ClipEncoder : IDisposable
         _ffmpeg = ffmpeg;
         foreach (var file in RequiredFiles)
             if (!File.Exists(Path.Combine(modelDirectory, file)))
-                throw new FileNotFoundException($"CLIP model file missing: {file}. Run tools/download-models.ps1.", Path.Combine(modelDirectory, file));
+                throw new FileNotFoundException($"CLIP model file missing: {file}. Run the download-models script in tools.", Path.Combine(modelDirectory, file));
 
         _modelDirectory = modelDirectory;
         _options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };

@@ -309,7 +309,7 @@ static async Task<int> Recover(string[] args, CancellationToken ct)
 }
 
 static ClipEncoder OpenEncoder(Args a) =>
-    new(ClipEncoder.Locate(a.Value("--models")) ?? throw new ArgumentException("CLIP models not found. Run tools/download-models.ps1 or pass --models <dir>."),
+    new(ClipEncoder.Locate(a.Value("--models")) ?? throw new ArgumentException("CLIP models not found. Run the download-models script in tools or pass --models <dir>."),
         FfmpegTools.Locate(a.Value("--ffmpeg")) ?? throw new ArgumentException("ffmpeg not found. Install ffmpeg or pass --ffmpeg <dir>."));
 
 static string RootArg(Args a) => a.Positional.FirstOrDefault() is { } dir && Directory.Exists(dir)

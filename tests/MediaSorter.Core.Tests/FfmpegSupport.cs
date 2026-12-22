@@ -15,6 +15,9 @@ internal static class FfmpegSupport
         _ => true
     };
 
+    public static async Task<bool> RepairsAsync(string format) =>
+        await ReadsAsync(format) && (format != "AVIF" || (await RunAsync("-decoders")).Contains("libdav1d", StringComparison.Ordinal));
+
     private static async Task<bool> IsOlderThanAsync(int major) =>
         Regex.Match(await RunAsync("-version"), @"version n?(\d+)\.") is { Success: true } version && int.Parse(version.Groups[1].Value, CultureInfo.InvariantCulture) < major;
 

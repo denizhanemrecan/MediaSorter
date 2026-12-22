@@ -54,6 +54,7 @@ An automated test checks dates, locations, previews, health and recovery for eve
 
 | Format | Limit |
 |---|---|
+| HEIC, AVIF, JPEG XL | Previews and look-alikes need FFmpeg 7 or later for HEIC and a build with libjxl for JPEG XL; repairing AVIF needs one with libdav1d (the full Windows build has all of them) |
 | RAW | Damage inside the raw picture data can't be noticed or repaired |
 | JPEG XL | A damaged picture can't be repaired |
 | BMP, GIF, MPEG | No field for a capture date or location |

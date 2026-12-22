@@ -95,7 +95,7 @@ public class EveryFormatTests
         var content = File.ReadAllBytes(Sample(format));
         var cut = temp.Write("cut" + Path.GetExtension(Sample(format)), content[..(content.Length * 6 / 10)]);
 
-        if (!await FfmpegSupport.ReadsAsync(format))
+        if (!await FfmpegSupport.RepairsAsync(format))
             return;
         var (recovered, message) = FileTypeDetector.KnownFormats[format] == MediaKind.Photo ? await RecoverPhotoAsync() : await RecoverVideoAsync();
         Expect(format, FormatFeature.Recovery, recovered, message);

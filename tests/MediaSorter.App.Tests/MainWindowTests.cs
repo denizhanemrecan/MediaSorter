@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 
 namespace MediaSorter.App.Tests;
@@ -118,6 +120,36 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
         await HeadlessApp.WaitUntilAsync(() => model.SimilarGroups.SelectMany(g => g.Tiles).All(t => t.Thumbnail.Image is not null), "the thumbnails");
         window.GetVisualDescendants().OfType<TextBlock>().Last(t => t.Text == "Keep" || t.DataContext is DuplicateTile).BringIntoView();
         await HeadlessApp.CaptureAsync(window, "original-evidence");
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
+    [Fact]
+    public Task Copies_are_deleted_only_after_the_warning_is_confirmed() => app.RunAsync(async () =>
+    {
+        using var temp = new TempFolder();
+        temp.Write("Camera/a.png", SampleMedia.Png(seed: 1));
+        temp.Write("Camera/a copy.png", SampleMedia.Png(seed: 1));
+        var window = Show();
+        var model = window.ViewModel;
+        model.Sources.Add(temp.At("Camera"));
+        await model.FindDuplicatesCommand.ExecuteAsync(null);
+
+        model.DeleteExactCommand.Execute(null);
+        await HeadlessApp.CaptureAsync(window, "delete-warning");
+        Assert.Contains("can't be undone", model.DeletePrompt!.Warning);
+        Assert.Equal(temp.At("Camera", "a copy.png"), Assert.Single(model.DeletePrompt.Paths));
+        Assert.True(window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "CancelButton").IsFocused);
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Assert.Null(model.DeletePrompt);
+        Assert.True(File.Exists(temp.At("Camera", "a copy.png")));
+
+        model.DeleteExactCommand.Execute(null);
+        await model.ConfirmDeleteCommand.ExecuteAsync(null);
+        Assert.False(File.Exists(temp.At("Camera", "a copy.png")));
+        Assert.True(File.Exists(temp.At("Camera", "a.png")));
+        Assert.Empty(model.ExactGroups);
+        Assert.Equal("Identical copies deleted", model.DuplicatesHeadline);
         window.Close();
         Assert.Empty(HeadlessApp.BindingProblems);
     });

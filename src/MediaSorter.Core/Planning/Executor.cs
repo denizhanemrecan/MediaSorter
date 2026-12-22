@@ -11,7 +11,7 @@ internal sealed record PendingMove(string Source, string Destination, Func<strin
 
 public static class Executor
 {
-    private const string TargetLock = "target";
+    internal const string TargetLock = "target";
 
     internal const string InboxJournal = "inbox";
 

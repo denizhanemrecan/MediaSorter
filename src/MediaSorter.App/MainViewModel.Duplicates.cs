@@ -18,6 +18,7 @@ public sealed partial class MainViewModel
     [ObservableProperty] private string _duplicatesDetail = "";
     [ObservableProperty] private string _similarNote = "";
     [ObservableProperty] private bool _showExactSets;
+    [ObservableProperty] private DeletePrompt? _deletePrompt;
 
     private int ExactExtraCount => ExactGroups.Sum(g => g.Tiles.Count - 1);
     private long ExactExtraBytes => ExactGroups.Sum(g => g.Tiles.Skip(1).Sum(t => t.File.Size));
@@ -30,7 +31,7 @@ public sealed partial class MainViewModel
     public bool HasSamePixelsSelection => SelectedSamePixelsCount > 0;
     public string SamePixelsLabel => SelectedSamePixelsCount switch
     {
-        0 => "Tick the photos you want to set aside",
+        0 => "Tick the photos you want to set aside or delete",
         1 => "Set aside 1 photo",
         var n => $"Set aside {n:N0} photos"
     };
@@ -39,7 +40,7 @@ public sealed partial class MainViewModel
         : $"Set aside {ExactExtraCount:N0} identical copies ({DuplicateTile.FormatSize(ExactExtraBytes)})";
     public string SimilarLabel => SelectedSimilarCount switch
     {
-        0 => "Tick the photos you want to set aside",
+        0 => "Tick the photos you want to set aside or delete",
         1 => "Set aside 1 selected photo",
         var n => $"Set aside {n:N0} selected photos"
     };
@@ -128,53 +129,98 @@ public sealed partial class MainViewModel
         };
         DuplicatesDetail = ExactExtraCount == 0
             ? $"{report.FilesScanned:N0} files compared."
-            : $"{report.FilesScanned:N0} files compared. One file of each set stays where it is; the copies go to the Duplicates folder and Undo puts them back.";
+            : $"{report.FilesScanned:N0} files compared. One file of each set stays where it is; the copies can go to the Duplicates folder, where Undo puts them back, or be deleted for good.";
         SimilarNote = report.SimilarSkippedReason is { } reason
             ? $"Look-alike photos were not compared: {reason}."
             : report.Similar.Count == 0
                 ? "No look-alike photos found."
-                : "These look alike, but some may be edits or other versions you want to keep. Nothing is ticked: choose which one to keep and tick the ones to set aside.";
+                : "These look alike, but some may be edits or other versions you want to keep. Nothing is ticked: choose which one to keep and tick the ones to set aside or delete.";
         OnDuplicatesChanged();
     }
 
     [RelayCommand]
-    private Task SetAsideExact() =>
-        MoveDuplicates(ExactGroups.SelectMany(g => g.Tiles.Skip(1).Select(t => (Tile: t, Move: new DuplicateMove(t.File, g.Keep.File)))).ToList(), ExactGroups);
+    private Task SetAsideExact() => MoveDuplicates(ExactExtras(), ExactGroups);
 
     [RelayCommand]
-    private Task SetAsideSamePixels() =>
-        MoveDuplicates(SamePixelsGroups.SelectMany(g => g.Tiles.Where(t => t.IsSelected && t != g.Keep).Select(t => (Tile: t, Move: new DuplicateMove(t.File, g.Keep.File)))).ToList(), SamePixelsGroups);
+    private Task SetAsideSamePixels() => MoveDuplicates(Ticked(SamePixelsGroups), SamePixelsGroups);
 
     [RelayCommand]
-    private Task SetAsideSimilar() =>
-        MoveDuplicates(SimilarGroups.SelectMany(g => g.Tiles.Where(t => t.IsSelected && t != g.Keep).Select(t => (Tile: t, Move: new DuplicateMove(t.File, g.Keep.File)))).ToList(), SimilarGroups);
+    private Task SetAsideSimilar() => MoveDuplicates(Ticked(SimilarGroups), SimilarGroups);
 
-    private async Task MoveDuplicates(List<(DuplicateTile Tile, DuplicateMove Move)> picked, ObservableCollection<DuplicateGroupView> groups)
+    [RelayCommand]
+    private void DeleteExact() => AskToDelete(ExactExtras(), DuplicateKind.Exact, ExactGroups);
+
+    [RelayCommand]
+    private void DeleteSamePixels() => AskToDelete(Ticked(SamePixelsGroups), DuplicateKind.SamePixels, SamePixelsGroups);
+
+    [RelayCommand]
+    private void DeleteSimilar() => AskToDelete(Ticked(SimilarGroups), DuplicateKind.Similar, SimilarGroups);
+
+    private List<PickedDuplicate> ExactExtras() =>
+        ExactGroups.SelectMany(g => g.Tiles.Skip(1).Select(t => new PickedDuplicate(t, new DuplicateMove(t.File, g.Keep.File)))).ToList();
+
+    private static List<PickedDuplicate> Ticked(IEnumerable<DuplicateGroupView> groups) =>
+        groups.SelectMany(g => g.Tiles.Where(t => t.IsSelected && t != g.Keep).Select(t => new PickedDuplicate(t, new DuplicateMove(t.File, g.Keep.File)))).ToList();
+
+    private void AskToDelete(List<PickedDuplicate> picked, DuplicateKind kind, ObservableCollection<DuplicateGroupView> groups)
+    {
+        if (!IsBusy && picked.Count > 0)
+            DeletePrompt = new DeletePrompt(picked, kind, groups);
+    }
+
+    [RelayCommand]
+    private void CancelDelete() => DeletePrompt = null;
+
+    [RelayCommand]
+    private async Task ConfirmDelete()
+    {
+        if (IsBusy || DeletePrompt is not { } prompt)
+            return;
+        DeletePrompt = null;
+        await RunBusy("Deleting", async ct =>
+        {
+            var progress = ProgressReporter();
+            var result = await Task.Run(() => DuplicateDeleter.DeleteAsync(prompt.Picked.Select(p => p.Move).ToList(), prompt.Kind, TargetRoot, progress, ct), ct);
+            foreach (var error in result.Errors)
+                Log(error);
+            Status = $"{(result.Deleted == 1 ? "1 file" : $"{result.Deleted:N0} files")} deleted, {DuplicateTile.FormatSize(result.FreedBytes)} freed{(result.Errors.Count > 0 ? $", {result.Errors.Count:N0} skipped (see log)" : "")}.";
+            Log(Status);
+        });
+        RemoveGone(prompt.Picked, prompt.Groups, "Identical copies deleted", gone => $"{gone:N0} deleted permanently.");
+    }
+
+    private async Task MoveDuplicates(List<PickedDuplicate> picked, ObservableCollection<DuplicateGroupView> groups)
     {
         if (IsBusy || picked.Count == 0)
             return;
-        var failed = new HashSet<string>(PathRules.Comparer);
         await RunBusy("Setting aside", async ct =>
         {
             var progress = ProgressReporter();
             var result = await Task.Run(() => DuplicateMover.MoveAsync(picked.Select(p => p.Move).ToList(), TargetRoot, progress, ct), ct);
             foreach (var error in result.Errors)
                 Log(error);
-            failed.UnionWith(picked.Select(p => p.Move.File.Path).Where(path => File.Exists(path)));
             Status = $"{(result.Succeeded == 1 ? "1 file" : $"{result.Succeeded:N0} files")} moved to Duplicates{(result.Failed > 0 ? $", {result.Failed:N0} skipped (see log)" : "")}. Undo puts them back.";
         });
+        RemoveGone(picked, groups, "Identical copies set aside", gone => $"{gone:N0} moved to the Duplicates folder in {TargetRoot}. Undo last run puts them back.");
+    }
 
-        var moved = picked.Where(p => !failed.Contains(p.Move.File.Path)).Select(p => p.Tile).ToHashSet();
+    private void RemoveGone(IReadOnlyList<PickedDuplicate> picked, ObservableCollection<DuplicateGroupView> groups, string allGone, Func<int, string> describe)
+    {
+        var gone = picked.Where(p => !File.Exists(p.Move.File.Path)).Select(p => p.Tile).ToHashSet();
+        if (gone.Count == 0)
+            return;
+        _plan = null;
+        PlanReady = false;
         foreach (var group in groups.ToList())
         {
-            group.Remove(moved);
+            group.Remove(gone);
             if (group.Tiles.Count < 2)
                 groups.Remove(group);
         }
-        if (groups == ExactGroups && moved.Count > 0)
+        if (groups == ExactGroups)
         {
-            DuplicatesHeadline = ExactExtraCount == 0 ? "Identical copies set aside" : $"{ExactExtraCount:N0} identical copies left";
-            DuplicatesDetail = $"{moved.Count:N0} moved to the Duplicates folder in {TargetRoot}. Undo last run puts them back.";
+            DuplicatesHeadline = ExactExtraCount == 0 ? allGone : $"{ExactExtraCount:N0} identical copies left";
+            DuplicatesDetail = describe(gone.Count);
         }
         OnDuplicatesChanged();
     }

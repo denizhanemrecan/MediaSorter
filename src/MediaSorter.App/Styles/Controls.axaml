@@ -52,6 +52,18 @@
     <Style Selector="Button.primary:focus-visible /template/ ContentPresenter">
         <Setter Property="BorderBrush" Value="{StaticResource Fg}"/>
     </Style>
+    <Style Selector="Button.danger">
+        <Setter Property="Background" Value="{StaticResource Danger}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Danger}"/>
+        <Setter Property="Foreground" Value="{StaticResource OnAccent}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.danger:pointerover">
+        <Setter Property="BorderBrush" Value="{StaticResource Fg}"/>
+    </Style>
+    <Style Selector="Button.danger:focus-visible /template/ ContentPresenter">
+        <Setter Property="BorderBrush" Value="{StaticResource Fg}"/>
+    </Style>
     <Style Selector="Button.big">
         <Setter Property="Padding" Value="22,12"/>
         <Setter Property="FontSize" Value="15"/>
@@ -63,6 +75,10 @@
     </Style>
     <Style Selector="Button.subtle:pointerover">
         <Setter Property="Background" Value="{StaticResource Hover}"/>
+    </Style>
+    <Style Selector="Button.dangerLink">
+        <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+        <Setter Property="Padding" Value="12,10"/>
     </Style>
     <Style Selector="Button.link">
         <Setter Property="Foreground" Value="{StaticResource Accent}"/>

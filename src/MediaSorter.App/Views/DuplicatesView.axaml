@@ -22,13 +22,15 @@
                 <StackPanel>
                     <TextBlock Text="{Binding DuplicatesHeadline}" FontSize="26" FontWeight="SemiBold"/>
                     <TextBlock Text="{Binding DuplicatesDetail}" Foreground="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap" Margin="0,8,0,0"/>
-                    <Button Classes="primary big" HorizontalAlignment="Left" Margin="0,20,0,0" Command="{Binding SetAsideExactCommand}"
-                            IsVisible="{Binding HasExactExtras}">
-                        <StackPanel Orientation="Horizontal">
-                            <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource SetAsideIcon}" Width="18" Height="18"/>
-                            <TextBlock Text="{Binding ExactLabel}" Margin="10,0,0,0"/>
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Orientation="Horizontal" Margin="0,20,0,0" IsVisible="{Binding HasExactExtras}">
+                        <Button Classes="primary big" Command="{Binding SetAsideExactCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource SetAsideIcon}" Width="18" Height="18"/>
+                                <TextBlock Text="{Binding ExactLabel}" Margin="10,0,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="subtle dangerLink" Content="Delete permanently…" VerticalAlignment="Center" Command="{Binding DeleteExactCommand}" Margin="8,0,0,0"/>
+                    </StackPanel>
                     <Button Content="Show the identical sets" Classes="subtle link" HorizontalAlignment="Left" Margin="-6,14,0,0"
                             Command="{Binding ToggleExactSetsCommand}" IsVisible="{Binding HasExactExtras}"/>
                     <StackPanel IsVisible="{Binding ShowExactSets}">
@@ -61,19 +63,23 @@
                 <TextBlock Text="SAME PICTURE, DIFFERENT FILE INFO" Classes="header" Margin="4,26,0,6"/>
                 <TextBlock Text="The pixels are identical, but the files differ in date, location or other details. The one kept is the one with the most information; the others are ticked. Change the choice if you like." Classes="hint" FontSize="13" Margin="4,0,0,12"/>
                 <ItemsControl ItemsSource="{Binding SamePixelsGroups}" ItemTemplate="{StaticResource PhotoGroup}"/>
-                <Button Classes="primary" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="18,10" Command="{Binding SetAsideSamePixelsCommand}"
-                        IsEnabled="{Binding HasSamePixelsSelection}">
-                    <TextBlock Text="{Binding SamePixelsLabel}"/>
-                </Button>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0" IsEnabled="{Binding HasSamePixelsSelection}">
+                    <Button Classes="primary" Padding="18,10" Command="{Binding SetAsideSamePixelsCommand}">
+                        <TextBlock Text="{Binding SamePixelsLabel}"/>
+                    </Button>
+                    <Button Classes="subtle dangerLink" Content="Delete permanently…" VerticalAlignment="Center" Command="{Binding DeleteSamePixelsCommand}" Margin="8,0,0,0"/>
+                </StackPanel>
             </StackPanel>
 
             <TextBlock Text="LOOK-ALIKE PHOTOS · A GUESS, CHECK BY EYE" Classes="header" Margin="4,26,0,6"/>
             <TextBlock Text="{Binding SimilarNote}" Classes="hint" FontSize="13" Margin="4,0,0,12"/>
             <ItemsControl ItemsSource="{Binding SimilarGroups}" ItemTemplate="{StaticResource PhotoGroup}"/>
-            <Button Classes="primary" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="18,10" Command="{Binding SetAsideSimilarCommand}"
-                    IsEnabled="{Binding HasSimilarSelection}" IsVisible="{Binding HasSimilar}">
-                <TextBlock Text="{Binding SimilarLabel}"/>
-            </Button>
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0" IsEnabled="{Binding HasSimilarSelection}" IsVisible="{Binding HasSimilar}">
+                <Button Classes="primary" Padding="18,10" Command="{Binding SetAsideSimilarCommand}">
+                    <TextBlock Text="{Binding SimilarLabel}"/>
+                </Button>
+                <Button Classes="subtle dangerLink" Content="Delete permanently…" VerticalAlignment="Center" Command="{Binding DeleteSimilarCommand}" Margin="8,0,0,0"/>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

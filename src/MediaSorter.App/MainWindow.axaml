@@ -84,6 +84,14 @@
         </Border>
 
         <views:SettingsPanel Grid.RowSpan="4" IsVisible="{Binding IsSettingsOpen}"/>
+        <ContentControl Grid.RowSpan="4" Content="{Binding DeletePrompt}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        IsVisible="{Binding DeletePrompt, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <ContentControl.DataTemplates>
+                <DataTemplate x:DataType="app:DeletePrompt">
+                    <views:DeletePromptView/>
+                </DataTemplate>
+            </ContentControl.DataTemplates>
+        </ContentControl>
         <views:InboxPanel Grid.RowSpan="4" DataContext="{Binding Inbox}" IsVisible="{Binding IsOpen}"/>
     </Grid>
 </Window>

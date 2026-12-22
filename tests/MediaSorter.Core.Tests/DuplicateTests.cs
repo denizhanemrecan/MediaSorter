@@ -1,3 +1,4 @@
+using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Duplicates;
 using MediaSorter.Core.Planning;
 
@@ -92,6 +93,80 @@ public class DuplicateTests
         Assert.Single(moved.Errors);
         Assert.True(File.Exists(group.Extras[0].Path));
     }
+
+    [Theory]
+    [InlineData(DuplicateKind.Exact)]
+    [InlineData(DuplicateKind.Similar)]
+    public async Task Deleting_removes_the_extras_and_leaves_the_kept_copy(DuplicateKind kind)
+    {
+        using var temp = new TempFolder();
+        temp.Write("in/a.jpg", SampleMedia.Jpeg());
+        temp.Write("in/deep/a.jpg", SampleMedia.Jpeg());
+        temp.Write("in/deep/b.jpg", SampleMedia.Jpeg());
+        var group = Assert.Single((await FindAsync(temp, similar: false)).Exact);
+
+        var result = await DuplicateDeleter.DeleteAsync(group.Moves.ToList(), kind, temp.At("in"), null, CancellationToken.None);
+
+        Assert.Equal((2, group.ExtraBytes), (result.Deleted, result.FreedBytes));
+        Assert.Equal(group.Keep.Path, Assert.Single(PhotosIn(temp)));
+        Assert.Equal(SampleMedia.Jpeg(), File.ReadAllBytes(group.Keep.Path));
+        Assert.Null(Executor.LatestJournal(temp.At("in")));
+    }
+
+    [Theory]
+    [InlineData(DuplicateKind.Exact)]
+    [InlineData(DuplicateKind.SamePixels)]
+    [InlineData(DuplicateKind.Similar)]
+    public async Task Nothing_is_deleted_when_the_kept_copy_is_missing(DuplicateKind kind)
+    {
+        using var temp = new TempFolder();
+        temp.Write("in/a.jpg", SampleMedia.Jpeg());
+        temp.Write("in/b.jpg", SampleMedia.Jpeg());
+        var group = Assert.Single((await FindAsync(temp, similar: false)).Exact);
+        File.Delete(group.Keep.Path);
+
+        var result = await DuplicateDeleter.DeleteAsync(group.Moves.ToList(), kind, temp.At("in"), null, CancellationToken.None);
+
+        Assert.Equal(0, result.Deleted);
+        Assert.Single(result.Errors);
+        Assert.Equal(group.Extras[0].Path, Assert.Single(PhotosIn(temp)));
+    }
+
+    [Fact]
+    public async Task Nothing_is_deleted_when_the_kept_copy_was_damaged_without_a_trace()
+    {
+        using var temp = new TempFolder();
+        temp.Write("in/a.jpg", SampleMedia.Jpeg());
+        temp.Write("in/b.jpg", SampleMedia.Jpeg());
+        var group = Assert.Single((await FindAsync(temp, similar: false)).Exact);
+        File.WriteAllBytes(group.Keep.Path, new byte[group.Keep.Size]);
+        File.SetLastWriteTimeUtc(group.Keep.Path, group.Keep.ModifiedUtc);
+
+        var result = await DuplicateDeleter.DeleteAsync(group.Moves.ToList(), DuplicateKind.Exact, temp.At("in"), null, CancellationToken.None);
+
+        Assert.Equal(0, result.Deleted);
+        Assert.Equal(SampleMedia.Jpeg(), File.ReadAllBytes(group.Extras[0].Path));
+        Assert.Equal(2, PhotosIn(temp).Length);
+    }
+
+    [Theory]
+    [InlineData(DuplicateKind.Exact)]
+    [InlineData(DuplicateKind.Similar)]
+    public async Task The_same_file_seen_under_another_path_is_not_deleted(DuplicateKind kind)
+    {
+        using var temp = new TempFolder();
+        temp.Write("in/a.jpg", SampleMedia.Jpeg());
+        var info = new FileInfo(temp.At("in", "a.jpg"));
+        var file = new DuplicateFile(info.FullName, temp.At("in"), info.Length, info.LastWriteTimeUtc, FileType.Unknown);
+        var alias = file with { Path = Path.Combine(temp.At("in"), ".", "a.jpg") };
+
+        var result = await DuplicateDeleter.DeleteAsync([new DuplicateMove(file, alias)], kind, temp.At("in"), null, CancellationToken.None);
+
+        Assert.Equal(0, result.Deleted);
+        Assert.Equal(info.FullName, Assert.Single(PhotosIn(temp)));
+    }
+
+    private static string[] PhotosIn(TempFolder temp) => Directory.GetFiles(temp.At("in"), "*.jpg*", SearchOption.AllDirectories);
 
     [LinuxFact]
     public async Task Copies_that_differ_only_in_case_are_found_and_moved()

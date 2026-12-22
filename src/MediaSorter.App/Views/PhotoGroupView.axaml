@@ -39,8 +39,8 @@
                                 <TextBlock Text="damaged" Foreground="{StaticResource Danger}" FontSize="11" IsVisible="{Binding IsDamaged}"/>
                                 <DockPanel Margin="0,8,0,0">
                                     <RadioButton DockPanel.Dock="Left" Content="Keep" IsChecked="{Binding IsKeep}" Foreground="{StaticResource Fg}" VerticalAlignment="Center" Cursor="Hand"/>
-                                    <CheckBox Content="Set aside" IsChecked="{Binding IsSelected}" IsVisible="{Binding CanSelect}" Margin="12,0,0,0"
-                                              ToolTip.Tip="Move this one to the Duplicates folder"/>
+                                    <CheckBox Content="Select" IsChecked="{Binding IsSelected}" IsVisible="{Binding CanSelect}" Margin="12,0,0,0"
+                                              ToolTip.Tip="Pick this one, then set it aside or delete it with the buttons under the list"/>
                                 </DockPanel>
                             </StackPanel>
                         </Border>

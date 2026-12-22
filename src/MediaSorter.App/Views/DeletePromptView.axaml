@@ -1,0 +1,22 @@
+<UserControl x:Class="MediaSorter.App.Views.DeletePromptView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MediaSorter.App"
+             x:DataType="app:DeletePrompt">
+    <Grid Background="{StaticResource Backdrop}" KeyboardNavigation.TabNavigation="Cycle">
+        <Border Classes="card" Padding="28,24" Width="560" HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource StrongBorder}">
+            <StackPanel>
+                <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <Border Background="{StaticResource DangerSoft}" CornerRadius="8" Padding="14,10" Margin="0,14,0,0">
+                    <TextBlock Text="{Binding Warning}" Foreground="{StaticResource Danger}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                </Border>
+                <TextBlock Text="{Binding Detail}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                <ListBox ItemsSource="{Binding Paths}" MaxHeight="180" Margin="0,12,0,0" FontSize="12" Background="{StaticResource Surface}"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                    <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" Padding="18,10" Command="{Binding $parent[Window].((app:MainViewModel)DataContext).CancelDeleteCommand}"/>
+                    <Button Classes="danger" Content="{Binding ConfirmLabel}" Padding="18,10" Margin="0" Command="{Binding $parent[Window].((app:MainViewModel)DataContext).ConfirmDeleteCommand}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

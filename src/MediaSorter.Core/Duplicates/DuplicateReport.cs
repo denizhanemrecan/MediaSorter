@@ -20,7 +20,14 @@ public sealed record DuplicateOptions
 
 public sealed record DuplicateFile(string Path, string Root, long Size, DateTime ModifiedUtc, FileType Type,
     int Width = 0, int Height = 0, bool IsDamaged = false, double Similarity = 1,
-    bool HasCaptureDate = false, bool HasLocation = false, PhotoOrigin Origin = PhotoOrigin.Unknown);
+    bool HasCaptureDate = false, bool HasLocation = false, PhotoOrigin Origin = PhotoOrigin.Unknown)
+{
+    internal bool IsUnchanged()
+    {
+        var info = new FileInfo(Path);
+        return info.Exists && info.Length == Size && info.LastWriteTimeUtc == ModifiedUtc;
+    }
+}
 
 public sealed record DuplicateGroup(DuplicateKind Kind, DuplicateFile Keep, IReadOnlyList<DuplicateFile> Extras)
 {

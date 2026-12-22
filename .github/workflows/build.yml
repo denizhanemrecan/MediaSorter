@@ -2,15 +2,38 @@ name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/**]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  build:
-    runs-on: windows-latest
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      MEDIASORTER_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - run: dotnet build MediaSorter.sln -c Release
+      - name: Install FFmpeg on Windows
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - name: Install FFmpeg on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Install FFmpeg on macOS
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - name: Build everything, including the Windows app
+        if: runner.os == 'Windows'
+        run: dotnet build MediaSorter.sln -c Release
+      - name: Test Core and CLI
+        run: dotnet test tests/MediaSorter.Core.Tests -c Release --logger "console;verbosity=normal"

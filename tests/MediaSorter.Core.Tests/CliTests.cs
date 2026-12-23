@@ -51,9 +51,10 @@ public class CliTests
         using var temp = new TempFolder();
         temp.Write("in/20190705_132030.mp4", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Samples", "sample.mp4")));
 
-        await RunAsync("run", "--source", temp.At("in"), "--target", temp.At("out"), "--cities", "--no-video-verify");
+        await RunAsync("run", "--source", temp.At("in"), "--target", temp.At("out"), "--no-video-verify", "--cities", "--move");
 
         Assert.Equal("out/Gallery/2019/Videos/07 July/Istanbul/20190705_132030.mp4", Assert.Single(temp.Snapshot("out")).Key);
+        Assert.Empty(temp.Snapshot("in"));
     }
 
     [Fact]

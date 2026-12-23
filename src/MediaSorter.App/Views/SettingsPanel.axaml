@@ -49,6 +49,12 @@
                             <TextBox Text="{Binding CustomTemplate}" FontFamily="{StaticResource Mono}"/>
                             <TextBlock Text="{Binding TemplateHelp}" Classes="hint"/>
                         </StackPanel>
+                        <CheckBox x:Name="CityToggle" IsChecked="{Binding CityFolders}" Margin="0,8,0,0">
+                            <StackPanel>
+                                <TextBlock Text="City folders under the month" Classes="optionTitle"/>
+                                <TextBlock Text="From the location saved in the photo or video, looked up on this computer. Files without one stay in the month folder. City list: GeoNames, CC BY 4.0." Classes="hint"/>
+                            </StackPanel>
+                        </CheckBox>
                         <Border Background="{StaticResource Surface}" CornerRadius="8" Padding="12,10" Margin="0,8,0,0">
                             <TextBlock Text="{Binding LayoutPreview}" FontFamily="{StaticResource Mono}" FontSize="12" TextWrapping="Wrap"/>
                         </Border>

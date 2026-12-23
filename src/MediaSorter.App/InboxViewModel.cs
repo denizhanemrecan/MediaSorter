@@ -16,6 +16,7 @@ public sealed partial class InboxViewModel : ObservableObject
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private string _waitingFiles = "";
     [ObservableProperty] private bool _namesByDate;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Preview))] private bool _cityFolders;
     [ObservableProperty] private bool _setsClutterAside;
 
     [ObservableProperty]
@@ -47,13 +48,14 @@ public sealed partial class InboxViewModel : ObservableObject
         _targetRoot = settings.TargetRoot;
         _isEnabled = settings.Enabled;
         _namesByDate = settings.NamesByDate;
+        _cityFolders = settings.CityFolders;
         _setsClutterAside = settings.SetsClutterAside;
     }
 
     public SkipsViewModel Skips { get; }
     public bool HasFolders => Inbox.Length > 0 && TargetRoot.Length > 0;
     public string ToggleHint => $"Looks every {_schedule.Interval.TotalMinutes:0} minutes, then closes.{(_schedule.PausesOnBattery ? " Pauses on battery." : "")}";
-    public string Preview => Path.Combine(TargetRoot, GalleryFolderName, "Photos", "2026", "12 December");
+    public string Preview => Path.Combine(TargetRoot, GalleryFolderName, "Photos", "2026", "12 December", CityFolders ? "Istanbul" : "");
 
     public bool SortsAutomatically
     {
@@ -65,7 +67,7 @@ public sealed partial class InboxViewModel : ObservableObject
         }
     }
 
-    private InboxSettings Settings => new() { Inbox = Inbox, TargetRoot = TargetRoot, Enabled = IsEnabled, NamesByDate = NamesByDate, SetsClutterAside = SetsClutterAside };
+    private InboxSettings Settings => new() { Inbox = Inbox, TargetRoot = TargetRoot, Enabled = IsEnabled, NamesByDate = NamesByDate, CityFolders = CityFolders, SetsClutterAside = SetsClutterAside };
     private InboxJob Job => Settings.Job;
     private bool IsIdle => !IsWorking;
     public bool CanSort => IsIdle && HasFolders;
@@ -160,6 +162,7 @@ public sealed partial class InboxViewModel : ObservableObject
     private void Save() => Settings.Save();
 
     partial void OnNamesByDateChanged(bool value) => Save();
+    partial void OnCityFoldersChanged(bool value) => Save();
     partial void OnSetsClutterAsideChanged(bool value) => Save();
 
     private async Task WorkAsync(string startMessage, Func<Task> work)

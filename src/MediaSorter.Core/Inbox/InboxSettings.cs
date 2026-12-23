@@ -11,6 +11,7 @@ public sealed record InboxSettings
     public string TargetRoot { get; init; } = "";
     public bool Enabled { get; init; }
     public bool NamesByDate { get; init; }
+    public bool CityFolders { get; init; }
     public bool SetsClutterAside { get; init; }
 
     private static readonly HashSet<ClutterKind> CertainClutter = [ClutterKind.Screenshot, ClutterKind.WhatsApp];
@@ -18,7 +19,7 @@ public sealed record InboxSettings
     private static string SettingsPath => Path.Combine(AppFolder.Path, "inbox.json");
     private static string ReportPath => Path.Combine(AppFolder.Path, "inbox-last-run.json");
 
-    public InboxJob Job => new(Inbox, TargetRoot) { Naming = NamesByDate ? new FileNaming() : null, SetAside = SetsClutterAside ? CertainClutter : new HashSet<ClutterKind>() };
+    public InboxJob Job => new(Inbox, TargetRoot) { Naming = NamesByDate ? new FileNaming() : null, CityFolders = CityFolders, SetAside = SetsClutterAside ? CertainClutter : new HashSet<ClutterKind>() };
 
     public static InboxSettings Load() => Read<InboxSettings>(SettingsPath) ?? new();
     public void Save() => Write(SettingsPath, this);

@@ -10,13 +10,15 @@ public static partial class LayoutTemplate
     public const string BySource = "{Source}/{Year}/{Kind}/{Month}";
     public const string KindFirst = "{Kind}/{Year}/{Month}";
 
+    private const string City = "{City}";
+
     public static readonly IReadOnlyList<string> Presets = [Default, BySource, KindFirst, "{Year}/{Month}/{Kind}", "{Year}/{Kind}"];
 
-    public static readonly IReadOnlyList<string> Tokens = ["{Year}", "{Month}", "{MonthNum}", "{MonthName}", "{Day}", "{Kind}", "{Source}", "{Format}"];
+    public static readonly IReadOnlyList<string> Tokens = ["{Year}", "{Month}", "{MonthNum}", "{MonthName}", "{Day}", "{Kind}", "{Source}", "{Format}", City];
 
     private const string ReservedCharacters = "<>:\"/\\|?*";
 
-    public static string Expand(string template, DateTime date, MediaKind kind, DateSource source, string format)
+    public static string Expand(string template, DateTime date, MediaKind kind, DateSource source, string format, string city = "")
     {
         var expanded = TokenPattern().Replace(template, m => m.Groups[1].Value.ToLowerInvariant() switch
         {
@@ -28,6 +30,7 @@ public static partial class LayoutTemplate
             "kind" => kind == MediaKind.Video ? "Videos" : "Photos",
             "source" => source == DateSource.FileSystem ? "Modified" : "Taken",
             "format" => format,
+            "city" => Sanitize(city),
             _ => m.Value
         });
 
@@ -47,6 +50,18 @@ public static partial class LayoutTemplate
         if (Path.IsPathRooted(template) || template.Contains(".."))
             return "Template must be a relative path.";
         return null;
+    }
+
+    public static bool UsesCity(string template) => template.Contains(City, StringComparison.OrdinalIgnoreCase);
+
+    public static string WithCity(string template)
+    {
+        if (UsesCity(template) || Validate(template) is not null)
+            return template;
+        var folders = template.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).ToList();
+        int month = folders.FindLastIndex(f => f.Contains("{Month", StringComparison.OrdinalIgnoreCase));
+        folders.Insert(month < 0 ? folders.Count : month + 1, City);
+        return string.Join('/', folders);
     }
 
     internal static string Sanitize(string segment) =>

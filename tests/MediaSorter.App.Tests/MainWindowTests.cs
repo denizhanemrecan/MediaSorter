@@ -192,7 +192,7 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
         await HeadlessApp.CaptureAsync(window, "settings");
 
         var toggles = window.GetVisualDescendants().OfType<CheckBox>().Where(c => c.IsEffectivelyVisible).ToList();
-        toggles.First(c => c.Name != "RenameToggle").IsChecked = true;
+        toggles.First(c => c.Name is not ("RenameToggle" or "CityToggle")).IsChecked = true;
         Assert.True(model.Move);
         var layouts = window.GetVisualDescendants().OfType<ComboBox>().First(c => c.IsEffectivelyVisible && c.ItemCount == MainViewModel.LayoutOptions.Count);
         layouts.SelectedIndex = layouts.ItemCount - 1;
@@ -229,6 +229,36 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
         await model.SortCommand.ExecuteAsync(null);
         Assert.Equal(["IMG_0002.jpg", "İş 14 Jan 2016 11.52.jpg"],
             Directory.EnumerateFiles(model.TargetRoot, "*.jpg", SearchOption.AllDirectories).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
+    [Fact]
+    public Task City_folders_are_off_until_turned_on_and_need_no_new_check() => app.RunAsync(async () =>
+    {
+        using var temp = new TempFolder();
+        temp.Write("Camera/20190705_132030.heic", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Samples", "sample.heic")));
+        temp.Write("Camera/20190705_140000.jpg", SampleMedia.Jpeg());
+        temp.Write("Camera/20190705_150000.gif", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Samples", "sample.gif")));
+        var window = Show();
+        var model = window.ViewModel;
+        model.VerifyPhotos = false;
+        model.AddSources([temp.At("Camera")]);
+        await HeadlessApp.WaitUntilAsync(() => model.Screen == AppScreen.Review && !model.IsBusy, "the review");
+        Assert.False(model.IsSortingByCity);
+        var row = model.Rows[0];
+
+        model.OpenSettingsCommand.Execute(null);
+        await HeadlessApp.CaptureAsync(window, "settings");
+        window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "CityToggle").IsChecked = true;
+        Assert.Contains("Istanbul", model.LayoutPreview);
+        await HeadlessApp.CaptureAsync(window, "settings-cities");
+        model.CloseSettingsCommand.Execute(null);
+        await HeadlessApp.WaitUntilAsync(() => !model.IsBusy && model.IsSortingByCity, "the city folders");
+        await HeadlessApp.CaptureAsync(window, "review-cities");
+        Assert.Same(row, model.Rows[0]);
+        Assert.StartsWith("City folder: Istanbul.", model.CityNote);
+        Assert.Contains("(GIF)", model.CityNote);
         window.Close();
         Assert.Empty(HeadlessApp.BindingProblems);
     });

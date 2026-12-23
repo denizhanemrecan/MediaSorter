@@ -98,7 +98,8 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _planReady;
 
     public bool IsCustomLayout => SelectedLayout.IsCustom;
-    public string Template => SelectedLayout.Template ?? CustomTemplate;
+    public string Template => CityFolders ? LayoutTemplate.WithCity(ChosenLayout) : ChosenLayout;
+    private string ChosenLayout => SelectedLayout.Template ?? CustomTemplate;
 
     public string LayoutPreview
     {
@@ -106,8 +107,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (LayoutTemplate.Validate(Template) is { } error)
                 return error;
-            var photo = Path.Combine("Gallery", LayoutTemplate.Expand(Template, PreviewDate, MediaKind.Photo, DateSource.Metadata, "JPEG"), "IMG_0001.jpg");
-            var video = Path.Combine("Gallery", LayoutTemplate.Expand(Template, PreviewDate, MediaKind.Video, DateSource.Metadata, "MP4"), "VID_0002.mp4");
+            var photo = Path.Combine("Gallery", LayoutTemplate.Expand(Template, PreviewDate, MediaKind.Photo, DateSource.Metadata, "JPEG", ExampleCity), "IMG_0001.jpg");
+            var video = Path.Combine("Gallery", LayoutTemplate.Expand(Template, PreviewDate, MediaKind.Video, DateSource.Metadata, "MP4", ExampleCity), "VID_0002.mp4");
             return photo + "\n" + video;
         }
     }

@@ -46,6 +46,17 @@ public class CliTests
     }
 
     [Fact]
+    public async Task Sorts_into_city_folders_from_the_command_line()
+    {
+        using var temp = new TempFolder();
+        temp.Write("in/20190705_132030.mp4", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Samples", "sample.mp4")));
+
+        await RunAsync("run", "--source", temp.At("in"), "--target", temp.At("out"), "--cities", "--no-video-verify");
+
+        Assert.Equal("out/Gallery/2019/Videos/07 July/Istanbul/20190705_132030.mp4", Assert.Single(temp.Snapshot("out")).Key);
+    }
+
+    [Fact]
     public async Task Tells_why_files_were_skipped_and_prints_a_report_only_when_asked()
     {
         using var temp = new TempFolder();

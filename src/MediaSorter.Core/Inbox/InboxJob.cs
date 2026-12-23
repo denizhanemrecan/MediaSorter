@@ -6,6 +6,8 @@ namespace MediaSorter.Core.Inbox;
 public sealed record InboxJob(string Inbox, string TargetRoot)
 {
     public FileNaming? Naming { get; init; }
+    public bool CityFolders { get; init; }
+    public string Template => CityFolders ? LayoutTemplate.WithCity(LayoutTemplate.KindFirst) : LayoutTemplate.KindFirst;
     public IReadOnlySet<ClutterKind> SetAside { get; init; } = new HashSet<ClutterKind>();
 
     public string? Validate()

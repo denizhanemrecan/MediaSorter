@@ -43,6 +43,10 @@
                         <Ellipse Width="9" Height="9" Fill="{StaticResource Good}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding NamingNote}" FontSize="15" Margin="10,0,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
+                    <DockPanel Margin="0,6,0,0" IsVisible="{Binding IsSortingByCity}">
+                        <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Fill="{StaticResource Good}" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                        <TextBlock Text="{Binding CityNote}" FontSize="15" Margin="10,0,0,0" TextWrapping="Wrap"/>
+                    </DockPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,6,0,0" IsVisible="{Binding IsImporting}">
                         <Ellipse Width="9" Height="9" Fill="{StaticResource MutedTone}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding ImportNote}" FontSize="15" Margin="10,0,0,0"/>

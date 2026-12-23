@@ -4,6 +4,7 @@ using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Duplicates;
 using MediaSorter.Core.Import;
 using MediaSorter.Core.Inbox;
+using MediaSorter.Core.Places;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Recovery;
 using MediaSorter.Core.Semantic;
@@ -57,11 +58,11 @@ static int Usage()
                             file info, and photos and videos that look the same (a guess)
                             --move sets identical copies aside in <target>/Duplicates (default target: first dir);
                             the other two are only listed. "undo --target <dir>" puts the files back
-        mediasorter import  [--from <dir>] --target <dir> [--dry-run] [--include-removed] [--set-aside <k>] [--rename <s>]
+        mediasorter import  [--from <dir>] --target <dir> [--dry-run] [--include-removed] [--set-aside <k>] [--rename <s>] [--cities]
                             copies only what <target> doesn't have yet from a memory card or folder;
                             nothing on it is changed. Without --from it uses the connected card.
                             Files you removed after an earlier import are skipped unless --include-removed
-        mediasorter inbox   --inbox <dir> --target <dir> [--set-aside <k>] [--rename <s>]
+        mediasorter inbox   --inbox <dir> --target <dir> [--set-aside <k>] [--rename <s>] [--cities]
                             one pass: moves finished photos and videos from the inbox into <target>/Gallery
         mediasorter undo    --target <dir> [--journal <file>] [--inbox-run]
                             --inbox-run undoes the last inbox pass instead of the last run
@@ -79,7 +80,9 @@ static int Usage()
 
         options:
           --template <t>     folder layout, default "{Year}/{Kind}/{Month}"
-                             tokens: {Year} {Month} {MonthNum} {MonthName} {Day} {Kind} {Source} {Format}
+                             tokens: {Year} {Month} {MonthNum} {MonthName} {Day} {Kind} {Source} {Format} {City}
+          --cities           a city folder under the month, from the location in the file; files without one
+                             stay in the month folder. City list: GeoNames, CC BY 4.0
           --rename <s>       name photos and videos by their date (files without one keep their name):
                              day "14 Jan 2016 11.52", month "14 January 2016 11.52", year "2016-01-14 11.52"
           --name-text <t>    your own text in front of the date, with --rename
@@ -107,7 +110,7 @@ static async Task<int> Inspect(string[] files, CancellationToken ct)
         Console.WriteLine(file);
         Console.WriteLine($"  type    : {info.Type.Kind} / {info.Type.Format} (expected extension {info.Type.Extension}{(FileTypeDetector.ExtensionMatches(file, info.Type) ? "" : ", MISMATCH")})");
         Console.WriteLine($"  date    : {info.Date.Value:yyyy-MM-dd HH:mm:ss} from {info.Date.Source} ({info.Date.Detail})");
-        Console.WriteLine($"  location: {(MediaLocation.Read(file, info.Type) is { } place ? FormattableString.Invariant($"{place.Latitude:0.####}, {place.Longitude:0.####}") : "none")}");
+        Console.WriteLine($"  location: {(MediaLocation.Read(file, info.Type) is { } place ? FormattableString.Invariant($"{place.Latitude:0.####}, {place.Longitude:0.####}") + (CityFinder.Bundled.Find(place) is { } city ? $" ({city})" : "") : "none")}");
         if (info.Type.Describe() is { Length: > 0 } limits)
             Console.WriteLine($"  limits  : {limits}");
         Console.WriteLine($"  health  : {(info.Health.IsBroken ? "BROKEN - " + info.Health.Reason : "ok")}");
@@ -124,7 +127,7 @@ static async Task<int> Sort(string[] args, bool execute, CancellationToken ct)
     {
         Sources = a.All("--source"),
         TargetRoot = a.Required("--target"),
-        Template = a.Value("--template") ?? LayoutTemplate.Default,
+        Template = LayoutOf(a, LayoutTemplate.Default),
         Naming = ParseNaming(a),
         Move = a.Has("--move"),
         FixExtensions = !a.Has("--keep-extensions"),
@@ -173,7 +176,7 @@ static async Task<int> Import(string[] args, CancellationToken ct)
     {
         Sources = [a.Value("--from") ?? OnlyConnectedCard()],
         TargetRoot = a.Required("--target"),
-        Template = a.Value("--template") ?? LayoutTemplate.KindFirst,
+        Template = LayoutOf(a, LayoutTemplate.KindFirst),
         Naming = ParseNaming(a),
         DetectClutter = a.Has("--set-aside"),
         SetAside = ParseClutter(a.Value("--set-aside"))
@@ -206,6 +209,12 @@ static string OnlyConnectedCard()
         0 => throw new ArgumentException("No memory card with photos found. Use --from <dir>."),
         _ => throw new ArgumentException($"More than one card found ({string.Join(", ", cards.Select(c => c.Root))}). Choose with --from <dir>.")
     };
+}
+
+static string LayoutOf(Args a, string standard)
+{
+    var template = a.Value("--template") ?? standard;
+    return a.Has("--cities") ? LayoutTemplate.WithCity(template) : template;
 }
 
 static FileNaming? ParseNaming(Args a) => a.Value("--rename")?.ToLowerInvariant() switch
@@ -292,7 +301,7 @@ static async Task<int> Inbox(string[] args, CancellationToken ct)
 {
     var a = new Args(args);
     var progress = new ConsoleProgress();
-    var result = await InboxSorter.RunAsync(new InboxJob(a.Required("--inbox"), a.Required("--target")) { Naming = ParseNaming(a), SetAside = ParseClutter(a.Value("--set-aside")) }, InboxSorter.InteractiveSettle, waitForSettle: true, maxParallelism: 2, progress, ct);
+    var result = await InboxSorter.RunAsync(new InboxJob(a.Required("--inbox"), a.Required("--target")) { Naming = ParseNaming(a), CityFolders = a.Has("--cities"), SetAside = ParseClutter(a.Value("--set-aside")) }, InboxSorter.InteractiveSettle, waitForSettle: true, maxParallelism: 2, progress, ct);
     progress.Finish();
     PrintSkipped(result.Skipped ?? [], a);
     if (result.Problem is not null)

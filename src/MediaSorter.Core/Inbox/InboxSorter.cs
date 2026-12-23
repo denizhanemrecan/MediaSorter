@@ -98,7 +98,7 @@ public static class InboxSorter
         {
             Sources = ready,
             TargetRoot = target,
-            Template = LayoutTemplate.KindFirst,
+            Template = job.Template,
             Naming = job.Naming,
             DetectClutter = job.SetAside.Count > 0,
             DetectBlur = job.SetAside.Contains(ClutterKind.Blurry),

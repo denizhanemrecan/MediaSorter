@@ -49,9 +49,9 @@ public sealed partial class MainViewModel
     private FileNaming? Naming => RenameByDate ? ChosenNaming : null;
     private PlanRow? FirstRenamed => Rows.FirstOrDefault(r => r.Item.IsActionable && r.Item.Category == PlanCategory.Gallery && r.Item.Media.Date.IsCaptureDate);
 
-    private void ApplyNamingIfChanged()
+    private void ApplyNamesAndCities()
     {
-        if (IsBusy || IsSettingsOpen || _plan is null || _plan.Options.Naming == Naming)
+        if (IsBusy || IsSettingsOpen || _plan is null || _plan.Options.Naming == Naming && _plan.Options.Template == Template)
             return;
         if (Screen == AppScreen.Review && PlanReady)
             _ = ReplanAsync();

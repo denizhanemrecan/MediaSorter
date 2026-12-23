@@ -32,11 +32,14 @@ public sealed class Planner
         var ffmpeg = options.DeepVerifyVideos || options.VerifyPhotosByDecoding ? FfmpegTools.Locate(options.FfmpegDirectory) : null;
         var verify = new VerifyOptions(ffmpeg, options.VerifyPhotosByDecoding, options.DeepVerifyVideos);
         var blurDecoder = options.DetectBlur && options.VerifyPhotosByDecoding ? ffmpeg : null;
+        bool usesCity = LayoutTemplate.UsesCity(options.Template);
         var infos = new ConcurrentBag<MediaInfo>();
         int done = 0;
         await Parallel.ForEachAsync(files, new ParallelOptions { MaxDegreeOfParallelism = options.MaxParallelism, CancellationToken = ct }, async (path, token) =>
         {
             var info = await AnalyzeAsync(path, verify, token).ConfigureAwait(false);
+            if (usesCity)
+                info = info.Located();
             infos.Add(options.DetectClutter ? await WithClutterAsync(info, blurDecoder, token).ConfigureAwait(false) : info);
             int n = Interlocked.Increment(ref done);
             if (n % 25 == 0 || n == files.Count)
@@ -51,8 +54,13 @@ public sealed class Planner
         return plan;
     }
 
-    public SortPlan Replan(SortPlan plan, SortOptions options, CancellationToken ct) =>
-        Plan(plan.Items.Select(i => i.Media).ToList(), plan.SkippedInScan, options, ct);
+    public SortPlan Replan(SortPlan plan, SortOptions options, CancellationToken ct)
+    {
+        var infos = plan.Items.Select(i => i.Media).ToArray();
+        if (LayoutTemplate.UsesCity(options.Template))
+            Parallel.For(0, infos.Length, new ParallelOptions { MaxDegreeOfParallelism = options.MaxParallelism, CancellationToken = ct }, i => infos[i] = infos[i].Located());
+        return Plan(infos, plan.SkippedInScan, options, ct);
+    }
 
     private static bool NeedsDeepCheck(MediaInfo info, SortOptions options) => info is { Error: null, Health.IsBroken: false }
         && (info.Type.Kind == MediaKind.Photo && options.VerifyPhotosByDecoding || info.Type.Kind == MediaKind.Video && options.DeepVerifyVideos);
@@ -175,7 +183,7 @@ public sealed class Planner
             bool setAside = o.SetAside.Contains(info.Clutter) && !o.KeepInGallery.Contains(info.Path);
             category = setAside ? PlanCategory.SetAside : PlanCategory.Gallery;
             folder = Path.Combine(target, setAside ? Path.Combine(SetAsideFolder, info.Clutter.FolderName()) : o.GalleryFolder,
-                LayoutTemplate.Expand(o.Template, info.Date.Value, info.Type.Kind, info.Date.Source, info.Type.Format));
+                LayoutTemplate.Expand(o.Template, info.Date.Value, info.Type.Kind, info.Date.Source, info.Type.Format, info.Place?.City ?? ""));
         }
 
         if (o.SkipDuplicates && FindDuplicate(info, existingBySize) is { } duplicateOf)
@@ -200,6 +208,8 @@ public sealed class Planner
             notes.Add(info.Health.Reason);
         if (category == PlanCategory.SetAside)
             notes.Add(info.Clutter.Describe());
+        if ((category is PlanCategory.Gallery or PlanCategory.SetAside) && LayoutTemplate.UsesCity(o.Template) && info.Place?.Explain(info.Type) is { Length: > 0 } noCity)
+            notes.Add(noCity);
         if (info.EmbeddedJpegs > 0)
             notes.Add($"{info.EmbeddedJpegs} embedded JPEG(s)");
 

@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\MediaSorter.Core.Tests\SampleMedia.cs" Link="SampleMedia.cs" />
+    <None Include="..\MediaSorter.Core.Tests\Samples\**" LinkBase="Samples" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\MediaSorter.Core.Tests\TempFolder.cs" Link="TempFolder.cs" />
   </ItemGroup>
   <ItemGroup>

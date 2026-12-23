@@ -45,6 +45,12 @@
                                 <TextBlock Text="Like “14 Jan 2016 11.52.jpg”. Files without a reliable date keep their name." Classes="hint"/>
                             </StackPanel>
                         </CheckBox>
+                        <CheckBox IsChecked="{Binding CityFolders}" AutomationProperties.Name="City folders under the month">
+                            <StackPanel>
+                                <TextBlock Text="City folders under the month" Classes="optionTitle"/>
+                                <TextBlock Text="From the location saved in the photo or video, looked up on this computer. Files without one stay in the month folder. City list: GeoNames, CC BY 4.0." Classes="hint"/>
+                            </StackPanel>
+                        </CheckBox>
                         <CheckBox IsChecked="{Binding SetsClutterAside}" AutomationProperties.Name="Keep screenshots and WhatsApp apart">
                             <StackPanel>
                                 <TextBlock Text="Keep screenshots and WhatsApp apart" Classes="optionTitle"/>

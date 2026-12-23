@@ -109,7 +109,7 @@ public sealed partial class MainViewModel
 
     private void RefreshPlan()
     {
-        ApplyNamingIfChanged();
+        ApplyNamesAndCities();
         RecheckIfStale();
     }
 
@@ -131,7 +131,7 @@ public sealed partial class MainViewModel
             _countsQueued = false;
             foreach (var category in Categories)
                 category.Count = Rows.Count(category.Matches);
-            foreach (var name in new[] { nameof(HasResults), nameof(Headline), nameof(ReadyText), nameof(ProblemText), nameof(ExecuteLabel), nameof(HasSetAsideGroups), nameof(IsNamingByDate), nameof(NamingNote) })
+            foreach (var name in new[] { nameof(HasResults), nameof(Headline), nameof(ReadyText), nameof(ProblemText), nameof(ExecuteLabel), nameof(HasSetAsideGroups), nameof(IsNamingByDate), nameof(NamingNote), nameof(IsSortingByCity), nameof(CityNote) })
                 OnPropertyChanged(name);
         }, DispatcherPriority.Background);
     }
@@ -250,7 +250,7 @@ public sealed partial class MainViewModel
     private void CloseSettings()
     {
         IsSettingsOpen = false;
-        ApplyNamingIfChanged();
+        ApplyNamesAndCities();
         if (HasSources && _plan is null)
             _ = CheckAsync();
     }

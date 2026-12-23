@@ -27,3 +27,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## GeoNames
+
+The city list in `src/MediaSorter.Core/Places/cities.gz` is made from the [GeoNames](https://www.geonames.org/) files `cities1000.zip` and `admin1CodesASCII.txt`, licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Changes: small places are left out, districts are joined to their city, and repeated names get their region added. `tools/build_cities.py` makes the list.

@@ -63,6 +63,21 @@ public class EveryFormatTests
         Expect(format, FormatFeature.Location, place is not null && Math.Abs(place.Latitude - 41.0082) < 0.001 && Math.Abs(place.Longitude - 28.9784) < 0.001);
     }
 
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public async Task Goes_into_its_city_folder_or_says_why_not(string format)
+    {
+        using var temp = new TempFolder();
+        temp.Write("in/20190705_132030" + Path.GetExtension(Sample(format)), File.ReadAllBytes(Sample(format)));
+
+        var plan = await new Planner().BuildAsync(Samples.Sort(temp) with { Template = LayoutTemplate.WithCity(LayoutTemplate.KindFirst) }, null, CancellationToken.None);
+
+        var item = Assert.Single(plan.Items);
+        bool isInCity = Path.GetFileName(Path.GetDirectoryName(item.Destination)) == "Istanbul";
+        Expect(format, FormatFeature.Location, isInCity, item.Note);
+        Assert.Equal(!isInCity, item.Note.Contains($"{format} files can't hold a location"));
+    }
+
     [FfmpegTheory]
     [MemberData(nameof(Formats))]
     public async Task Is_healthy_when_whole_and_not_when_cut_or_blanked(string format)

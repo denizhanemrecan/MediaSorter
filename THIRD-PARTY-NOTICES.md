@@ -33,3 +33,12 @@ SOFTWARE.
 The city list in `src/MediaSorter.Core/Places/cities.gz` is made from the [GeoNames](https://www.geonames.org/) files `cities1000.zip` and `admin1CodesASCII.txt`, licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Changes: small places are left out, districts are joined to their city, and repeated names get their region added. `tools/build_cities.py` makes the list.
+
+## Face models
+
+Both models come unchanged from [OpenCV Zoo](https://github.com/opencv/opencv_zoo) and are in `src/MediaSorter.Core/People/Weights`, together with their licences.
+
+- `yunet.onnx` is `face_detection_yunet_2026may.onnx` by Shiqi Yu, [MIT License](src/MediaSorter.Core/People/Weights/LICENSE-yunet.txt).
+- `sface.onnx` is `face_recognition_sface_2021dec.onnx` by Yaoyao Zhong, converted by Chengrui Wang, [Apache License 2.0](src/MediaSorter.Core/People/Weights/LICENSE-sface.txt).
+
+The faces in `tests/MediaSorter.Core.Tests/Faces` are computer-generated and show nobody real.

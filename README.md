@@ -1,6 +1,6 @@
 # MediaSorter
 
-**Give it a folder, get an organised gallery.** MediaSorter is a desktop app for Windows, Linux and macOS (beta) that sorts photos and videos by the date they were taken, sets duplicates aside and rescues damaged files. Everything runs on your computer; nothing is uploaded.
+**Give it a folder, get an organised gallery.** MediaSorter is a desktop app for Windows, Linux and macOS (beta) that sorts photos and videos by the date they were taken, finds the people in them, sets duplicates aside and rescues damaged files. Everything runs on your computer; nothing is uploaded.
 
 [![build](https://github.com/denizhanemrecan/MediaSorter/actions/workflows/build.yml/badge.svg)](https://github.com/denizhanemrecan/MediaSorter/actions/workflows/build.yml) [![release](https://img.shields.io/github/v/release/denizhanemrecan/MediaSorter)](https://github.com/denizhanemrecan/MediaSorter/releases) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -38,6 +38,7 @@ Your originals are safe: sorting copies files by default, and every run can be u
 | **City folders** | Adds a city folder under the month, like `09 September/Istanbul`, from the location saved in the photo or video. Districts go to their city. The city is looked up on your computer, offline. Files without a location stay in the month folder. Off until you turn it on. |
 | **Name files by date** | Turns names like `IMG_0001.jpg` into `14 Jan 2016 11.52.jpg`, with or without the time and with your own text in front. Files without a reliable date keep their name. Off until you turn it on. |
 | **Find duplicates** | Three lists: exact copies, the same content with different file info, and similar photos and videos, such as a video that shrank on its way through WhatsApp. A shortened video is not listed as a copy. Extras are set aside, or deleted for good if you confirm it, and you decide on the similar ones. For those it names the original when the camera data proves it strongly, and says so when it is not certain. Each copy says why its size differs: stronger compression, fewer pixels, a lower bit rate, a hidden video or just more file info. Covers every photo and video format the app detects, including animations and RAW. |
+| **Find people** | Finds faces in photos and videos and puts the same person together. Name each person once, then see all their pictures or copy them to `People/<name>`. The groups are guesses, so you can join two or take wrong pictures out. Runs only when you start it. Faces and names stay on your computer, and one button deletes them all. |
 | **Import from a card** | Connect a memory card and copy only what your gallery does not have yet. Every copy is checked and the card is never changed. Photos you removed after an earlier import stay away. |
 | **Phone inbox** | Pick a folder your phone copies to. New files are moved from there into the gallery in the background, named by date and with screenshots and WhatsApp files kept apart if you like. Off until you turn it on. |
 | **Set aside clutter** | Keeps screenshots, screen recordings, WhatsApp files and possibly blurry photos and videos out of the gallery, in their own folders. |
@@ -52,11 +53,11 @@ Your originals are safe: sorting copies files by default, and every run can be u
 
 Photos: JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC/HEIF, AVIF, JPEG XL and RAW (NEF, CR2, CR3, ARW, DNG, RAF, ORF, RW2, PEF and others). Videos: MP4, MOV, M4V, 3GP, MKV, WebM, AVI, WMV, FLV, MPEG, TS and MTS/M2TS.
 
-An automated test checks dates, locations, previews, health and recovery for every one of them. What a format can't do is shown when you point at a file in the app:
+An automated test checks dates, locations, previews, health, recovery and faces for every one of them. What a format can't do is shown when you point at a file in the app:
 
 | Format | Limit |
 |---|---|
-| HEIC, AVIF, JPEG XL | Previews and look-alikes need FFmpeg 7 or later for HEIC and a build with libjxl for JPEG XL; repairing AVIF needs one with libdav1d (the full Windows build has all of them) |
+| HEIC, AVIF, JPEG XL | Previews, look-alikes and faces need FFmpeg 7 or later for HEIC and a build with libjxl for JPEG XL; repairing AVIF needs one with libdav1d (the full Windows build has all of them) |
 | RAW | Damage inside the raw picture data can't be noticed or repaired |
 | JPEG XL | A damaged picture can't be repaired |
 | BMP, GIF, MPEG | No field for a capture date or location |
@@ -67,7 +68,7 @@ An automated test checks dates, locations, previews, health and recovery for eve
 
 ## Install
 
-Download the file for your system from [Releases](https://github.com/denizhanemrecan/MediaSorter/releases). No .NET install is needed. FFmpeg is needed for checking and recovery.
+Download the file for your system from [Releases](https://github.com/denizhanemrecan/MediaSorter/releases). No .NET install is needed. FFmpeg is needed for checking, recovery and finding people.
 
 | System | Start | FFmpeg |
 |---|---|---|
@@ -90,6 +91,8 @@ mediasorter run        --source <dir> --target <dir>     sort, add --move to mov
                                                          --cities for city folders under the month
 mediasorter undo       --target <dir>                    reverse the last run
 mediasorter duplicates <dir>                             list exact, same-content and similar files
+mediasorter people     <dir>                             find faces and list the people
+mediasorter people     --name 3 Ann | --copy Ann --target <dir> | --forget
 mediasorter import     --from <dir> --target <dir>       copy only new files from a card or folder
 mediasorter inbox      --inbox <dir> --target <dir>      sort an inbox folder once
 mediasorter recover    <file or dir>                     rebuild videos, salvage photos
@@ -121,18 +124,29 @@ On a hand-labelled set of 206 images and 22 queries, the first result was correc
 
 </details>
 
+<details>
+<summary>How finding people works</summary>
+
+![The People screen with two generated faces](docs/people.png)
+
+Faces are found with YuNet and compared with SFace, two small models from [OpenCV Zoo](https://github.com/opencv/opencv_zoo) that come with the app and run on the processor through ONNX Runtime. Videos are checked at 3 to 12 moments, depending on their length. Two faces in the same picture are never put together, and unchanged files are not looked at again.
+
+Very small faces, faces seen from the side and faces lying sideways can be missed or end up in a group of their own. Brothers, sisters and childhood photos can be mixed up. Names, faces and groups are saved in one folder of your user account (`%LOCALAPPDATA%\MediaSorter\people` on Windows) and are never part of a report.
+
+</details>
+
 ## Project structure
 
 | Project | Purpose |
 |---|---|
-| `MediaSorter.Core` | Detection, dates, planning, duplicates, import, inbox, search and recovery |
+| `MediaSorter.Core` | Detection, dates, planning, duplicates, people, import, inbox, search and recovery |
 | `MediaSorter.App` | Desktop app for all three systems, built with Avalonia |
 | `MediaSorter.Cli` | Command line tool |
-| `MediaSorter.Core.Tests` | Tests for sorting, dates, undo, duplicates, import and the inbox |
+| `MediaSorter.Core.Tests` | Tests for sorting, dates, undo, duplicates, people, import and the inbox |
 | `MediaSorter.App.Tests` | Tests that use the real interface without a screen |
 
 Build with `dotnet build -c Release` and test with `dotnet test`. `packaging/package.sh linux-x64 1.0.0` builds the Linux package; `osx-arm64` and `osx-x64` build the macOS ones on a Mac. Every push is built, tested and started on all three systems.
 
 ## License
 
-[MIT](LICENSE). Icons: [Fluent UI System Icons](THIRD-PARTY-NOTICES.md).
+[MIT](LICENSE). Icons, face models and the city list: [third-party notices](THIRD-PARTY-NOTICES.md).

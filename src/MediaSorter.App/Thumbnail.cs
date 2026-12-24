@@ -1,13 +1,18 @@
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
+using MediaSorter.Core.People;
 using MediaSorter.Core.Tools;
 
 namespace MediaSorter.App;
 
-public sealed class Thumbnail(string path, string format, int width, ThumbnailSource source) : ObservableObject
+public sealed class Thumbnail(Func<Task<Bitmap?>> load) : ObservableObject
 {
     private Bitmap? _image;
     private bool _requested;
+
+    public Thumbnail(string path, string format, int width, ThumbnailSource source) : this(() => source.LoadAsync(path, format, width))
+    {
+    }
 
     public Bitmap? Image
     {
@@ -24,7 +29,7 @@ public sealed class Thumbnail(string path, string format, int width, ThumbnailSo
 
     private async Task LoadAsync()
     {
-        _image = await source.LoadAsync(path, format, width);
+        _image = await load();
         OnPropertyChanged(nameof(Image));
     }
 }
@@ -39,6 +44,22 @@ public sealed class ThumbnailSource(FfmpegTools? ffmpeg)
         try
         {
             return await Task.Run(() => Decode(path, width)) ?? await DecodeWithFfmpegAsync(path, format, width);
+        }
+        finally
+        {
+            _decoders.Release();
+        }
+    }
+
+    public async Task<Bitmap?> LoadFaceAsync(KnownFile file, KnownFace face, int side)
+    {
+        if (ffmpeg is null)
+            return null;
+        await _decoders.WaitAsync();
+        try
+        {
+            var png = await Task.Run(() => ffmpeg.RenderFaceAsync(file.Path, file.Type, face.Moment, face.Area, side, CancellationToken.None));
+            return png is null ? null : Decode(() => new MemoryStream(png), side);
         }
         finally
         {

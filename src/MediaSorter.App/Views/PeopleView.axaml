@@ -1,0 +1,146 @@
+<UserControl x:Class="MediaSorter.App.Views.PeopleView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MediaSorter.App"
+             xmlns:views="using:MediaSorter.App.Views"
+             x:DataType="app:MainViewModel">
+    <Panel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding !HasOpenPerson}">
+            <StackPanel MaxWidth="1000" Margin="40,6,40,30">
+                <Button Classes="subtle" HorizontalAlignment="Left" Command="{Binding LeavePeopleCommand}" Margin="-8,0,0,10">
+                    <StackPanel Orientation="Horizontal">
+                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource BackIcon}" Width="16" Height="16"/>
+                        <TextBlock Text="Back" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
+
+                <Border Classes="card" Padding="28,24">
+                    <StackPanel>
+                        <TextBlock Text="{Binding PeopleHeadline}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding PeopleDetail}" Foreground="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        <TextBlock Text="{Binding PeopleProblem}" Foreground="{StaticResource Warn}" FontSize="14" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding HasPeopleProblem}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                            <Button Classes="primary big" Command="{Binding LookForFacesCommand}" IsEnabled="{Binding CanLookForFaces}">
+                                <StackPanel Orientation="Horizontal">
+                                    <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource PeopleIcon}" Width="18" Height="18"/>
+                                    <TextBlock Text="{Binding LookForFacesLabel}" Margin="10,0,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="subtle dangerLink" Content="Delete all face data…" VerticalAlignment="Center" Margin="8,0,0,0"
+                                    Command="{Binding AskToForgetFacesCommand}" IsVisible="{Binding HasFaceData}"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding PeopleNote}" Foreground="{StaticResource Good}" FontSize="13" TextWrapping="Wrap" Margin="0,14,0,0"
+                                   IsVisible="{Binding PeopleNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                        <TextBlock Text="Faces and names stay on this computer. Your photos and videos are only read, never moved." Classes="hint" FontSize="13" Margin="0,14,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <views:SkipsCard DataContext="{Binding Skips}" IsVisible="{Binding HasAny}" Margin="0,12,0,0"/>
+
+                <ItemsControl ItemsSource="{Binding People}" Margin="0,20,0,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="app:PersonView">
+                            <StackPanel Width="180" Margin="0,0,16,22">
+                                <Button Classes="face" HorizontalAlignment="Center" ToolTip.Tip="Show the pictures" AutomationProperties.Name="{Binding Title}"
+                                        Command="{Binding $parent[UserControl].((app:MainViewModel)DataContext).ShowPersonCommand}" CommandParameter="{Binding}">
+                                    <Border CornerRadius="70" ClipToBounds="True">
+                                        <Panel>
+                                            <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource PeopleIcon}" Width="36" Height="36" HorizontalAlignment="Center" Foreground="{StaticResource StrongBorder}"/>
+                                            <Image Source="{Binding Face.Image}" Stretch="UniformToFill"/>
+                                        </Panel>
+                                    </Border>
+                                </Button>
+                                <AutoCompleteBox Text="{Binding Name}" ItemsSource="{Binding KnownNames}" PlaceholderText="Who is this?" FilterMode="StartsWith" MinimumPrefixLength="1" Margin="0,10,0,0"
+                                                 AutomationProperties.Name="Name"/>
+                                <TextBlock Text="{Binding CountText}" Classes="hint" FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Classes="subtle link" Content="{Binding MorePeopleLabel}" Command="{Binding ShowMorePeopleCommand}" IsVisible="{Binding HasMorePeople}"/>
+                <CheckBox Content="{Binding SeenOnceLabel}" IsChecked="{Binding ShowsSeenOnce}" IsVisible="{Binding HasSeenOnce}"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <ContentControl Content="{Binding OpenPerson}" IsVisible="{Binding HasOpenPerson}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <ContentControl.DataTemplates>
+                <DataTemplate x:DataType="app:PersonView">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel MaxWidth="1000" Margin="40,6,40,30">
+                            <Button Classes="subtle" HorizontalAlignment="Left" Command="{Binding $parent[UserControl].((app:MainViewModel)DataContext).ClosePersonCommand}" Margin="-8,0,0,10">
+                                <StackPanel Orientation="Horizontal">
+                                    <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource BackIcon}" Width="16" Height="16"/>
+                                    <TextBlock Text="All people" Margin="8,0,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Border Classes="card" Padding="28,24">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding CountText}" Foreground="{StaticResource Muted}" FontSize="14" Margin="0,8,0,0"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                                        <Button Classes="primary" Padding="18,10" Command="{Binding $parent[UserControl].((app:MainViewModel)DataContext).CopyPersonCommand}" IsEnabled="{Binding $parent[UserControl].((app:MainViewModel)DataContext).CanCopyPerson}"
+                                                ToolTip.Tip="Makes copies, so it uses extra disk space. The originals stay where they are.">
+                                            <TextBlock Text="{Binding $parent[UserControl].((app:MainViewModel)DataContext).CopyPersonLabel}"/>
+                                        </Button>
+                                        <Button Padding="18,10" Margin="8,0,0,0" Command="{Binding $parent[UserControl].((app:MainViewModel)DataContext).TakeOutSelectedCommand}" IsEnabled="{Binding $parent[UserControl].((app:MainViewModel)DataContext).HasSelectedTiles}">
+                                            <TextBlock Text="{Binding $parent[UserControl].((app:MainViewModel)DataContext).TakeOutLabel}"/>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding $parent[UserControl].((app:MainViewModel)DataContext).PeopleNote}" Foreground="{StaticResource Good}" FontSize="13" TextWrapping="Wrap" Margin="0,14,0,0"
+                                               IsVisible="{Binding $parent[UserControl].((app:MainViewModel)DataContext).PeopleNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                </StackPanel>
+                            </Border>
+                            <ItemsControl ItemsSource="{Binding Tiles}" Margin="0,16,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="app:PersonTile">
+                                        <Border Classes="tile" Classes.selected="{Binding IsSelected}" Margin="0,0,12,12">
+                                            <StackPanel>
+                                                <Border Height="150" CornerRadius="5" Background="{StaticResource Bg}" ClipToBounds="True">
+                                                    <Panel>
+                                                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource PhotoIcon}" Width="28" Height="28" HorizontalAlignment="Center" Foreground="{StaticResource StrongBorder}"/>
+                                                        <Image Source="{Binding Thumbnail.Image}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                                                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource VideoIcon}" Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8" IsVisible="{Binding IsVideo}"/>
+                                                    </Panel>
+                                                </Border>
+                                                <CheckBox IsChecked="{Binding IsSelected}" Margin="0,6,0,0" ToolTip.Tip="{Binding Path}">
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                                </CheckBox>
+                                                <TextBlock Text="{Binding Folder}" Foreground="{StaticResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Folder}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Classes="subtle link" Content="{Binding MoreTilesLabel}" Command="{Binding $parent[UserControl].((app:MainViewModel)DataContext).ShowMoreTilesCommand}"
+                                    IsVisible="{Binding HasMoreTiles}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DataTemplate>
+            </ContentControl.DataTemplates>
+        </ContentControl>
+
+        <Grid Background="{StaticResource Backdrop}" KeyboardNavigation.TabNavigation="Cycle" IsVisible="{Binding IsAskingToForgetFaces}">
+            <Border Classes="card" Padding="28,24" Width="520" HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource StrongBorder}">
+                <StackPanel>
+                    <TextBlock Text="Delete all face data?" FontSize="20" FontWeight="SemiBold"/>
+                    <TextBlock Text="Every face, group and name MediaSorter has saved is deleted, and this can't be undone. Your photos and videos, and copies in a People folder, are not touched."
+                               Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                        <Button Content="Cancel" IsCancel="True" Padding="18,10" Command="{Binding KeepFacesCommand}"/>
+                        <Button Classes="danger" Content="Delete face data" Padding="18,10" Margin="0" Command="{Binding ForgetFacesCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Panel>
+</UserControl>

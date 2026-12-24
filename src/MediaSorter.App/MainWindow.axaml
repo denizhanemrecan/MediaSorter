@@ -34,6 +34,13 @@
                         <TextBlock Text="Duplicates" Margin="8,0,0,0"/>
                     </StackPanel>
                 </Button>
+                <Button Classes="subtle" Command="{Binding ShowPeopleScreenCommand}" ToolTip.Tip="Put photos and videos of the same person together"
+                        IsVisible="{Binding CanLookForDuplicates}">
+                    <StackPanel Orientation="Horizontal">
+                        <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource PeopleIcon}" Width="16" Height="16"/>
+                        <TextBlock Text="People" Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Button>
                 <Button Classes="subtle" Command="{Binding Inbox.OpenCommand}" ToolTip.Tip="Sort what your phone sends to a folder, by itself">
                     <StackPanel Orientation="Horizontal">
                         <PathIcon Theme="{StaticResource Glyph}" Data="{StaticResource PhoneIcon}" Width="16" Height="16"/>
@@ -56,6 +63,7 @@
             <views:FilesView IsVisible="{Binding IsDetailsOpen}"/>
         </Panel>
         <views:DuplicatesView Grid.Row="1" IsVisible="{Binding Screen, Converter={x:Static app:ScreenMatch.Instance}, ConverterParameter={x:Static app:AppScreen.Duplicates}}"/>
+        <views:PeopleView Grid.Row="1" IsVisible="{Binding Screen, Converter={x:Static app:ScreenMatch.Instance}, ConverterParameter={x:Static app:AppScreen.People}}"/>
         <views:DoneView Grid.Row="1" IsVisible="{Binding Screen, Converter={x:Static app:ScreenMatch.Instance}, ConverterParameter={x:Static app:AppScreen.Done}}"/>
 
         <Border Grid.Row="2" Height="180" Background="{StaticResource Surface}" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0"

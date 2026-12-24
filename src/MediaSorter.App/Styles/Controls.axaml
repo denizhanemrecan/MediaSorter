@@ -180,6 +180,18 @@
         <Setter Property="TextElement.Foreground" Value="{StaticResource MutedTone}"/>
     </Style>
 
+    <Style Selector="Button.face">
+        <Setter Property="Width" Value="140"/>
+        <Setter Property="Height" Value="140"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="CornerRadius" Value="70"/>
+        <Setter Property="ClipToBounds" Value="True"/>
+        <Setter Property="Background" Value="{StaticResource Surface}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+    </Style>
+
     <Style Selector="Border.tile">
         <Setter Property="Width" Value="220"/>
         <Setter Property="Margin" Value="0,0,12,0"/>

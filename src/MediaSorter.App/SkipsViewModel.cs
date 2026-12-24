@@ -9,7 +9,8 @@ public enum SkipSource
     Checking,
     Working,
     Repairing,
-    Duplicates
+    Duplicates,
+    People
 }
 
 public sealed class SkipGroupView(SkipGroup group)

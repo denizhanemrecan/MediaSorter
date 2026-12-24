@@ -44,7 +44,9 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
                     <Button Content="Import from a card" Classes="subtle link" Command="{Binding ImportFromFolderCommand}"
                             ToolTip.Tip="Copy only what your Gallery doesn't have yet from a memory card or folder"/>
-                    <Button Content="Only look for duplicates" Classes="subtle link" Margin="0" Command="{Binding ChooseFoldersForDuplicatesCommand}"/>
+                    <Button Content="Only look for duplicates" Classes="subtle link" Command="{Binding ChooseFoldersForDuplicatesCommand}"/>
+                    <Button Content="Find people" Classes="subtle link" Margin="0" Command="{Binding ShowPeopleScreenCommand}"
+                            ToolTip.Tip="Put photos and videos of the same person together"/>
                 </StackPanel>
             </StackPanel>
         </Grid>

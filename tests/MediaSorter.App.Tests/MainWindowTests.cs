@@ -346,6 +346,68 @@ public sealed class MainWindowTests(HeadlessApp app) : IClassFixture<HeadlessApp
         Assert.Empty(HeadlessApp.BindingProblems);
     });
 
+    [Fact]
+    public Task People_are_found_named_copied_and_forgotten() => app.RunAsync(async () =>
+    {
+        using var temp = new TempFolder();
+        var faces = Path.Combine(AppContext.BaseDirectory, "Faces");
+        var window = Show();
+        var model = window.ViewModel;
+        if (model.Ffmpeg is not { } ffmpeg)
+            return;
+        string man = Path.Combine(faces, "man.jpg"), woman = Path.Combine(faces, "woman.jpg");
+        temp.Folder("Camera");
+        File.Copy(man, temp.At("Camera", "man.jpg"));
+        File.Copy(woman, temp.At("Camera", "woman.jpg"));
+        await ffmpeg.RunFfmpegAsync(["-v", "error", "-i", man, "-i", woman, "-filter_complex", "hstack", temp.At("Camera", "both.jpg")], CancellationToken.None);
+        await ffmpeg.RunFfmpegAsync(["-v", "error", "-loop", "1", "-t", "3", "-i", woman, "-c:v", "mpeg4", "-q:v", "3", temp.At("Camera", "walk.mp4")], CancellationToken.None);
+
+        await model.ShowPeopleScreenCommand.ExecuteAsync(null);
+        Assert.False(model.HasFaceData);
+        await HeadlessApp.CaptureAsync(window, "people-empty");
+
+        model.Sources.Add(temp.At("Camera"));
+        await model.LookForFacesCommand.ExecuteAsync(null);
+        Assert.Equal(AppScreen.People, model.Screen);
+        Assert.Equal(["2 photos, 1 video", "2 photos"], model.People.Select(p => p.CountText));
+        Assert.False(model.HasSeenOnce);
+        await HeadlessApp.WaitUntilAsync(() => model.People.All(p => p.Face.Image is not null), "the faces");
+        await HeadlessApp.CaptureAsync(window, "people");
+
+        var nameBox = window.GetVisualDescendants().OfType<AutoCompleteBox>().First();
+        nameBox.Text = "Deniz";
+        nameBox.IsDropDownOpen = false;
+        nameBox.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        await HeadlessApp.WaitUntilAsync(() => !model.IsBusy && model.People[0].Person.Name == "Deniz", "the name");
+
+        model.ShowPersonCommand.Execute(model.People[0]);
+        await HeadlessApp.WaitUntilAsync(() => model.OpenPerson!.Tiles.All(t => t.Thumbnail.Image is not null), "the pictures");
+        Assert.False(model.HasSelectedTiles);
+        await HeadlessApp.CaptureAsync(window, "person");
+        await model.CopyPersonCommand.ExecuteAsync(null);
+        Assert.Equal(3, Directory.EnumerateFiles(Path.Combine(model.TargetRoot, "People", "Deniz")).Count());
+        await model.UndoRunCommand.ExecuteAsync(null);
+        Assert.False(Directory.Exists(Path.Combine(model.TargetRoot, "People", "Deniz")));
+
+        model.OpenPerson!.Tiles.Single(t => t.IsVideo).IsSelected = true;
+        Assert.Equal("Not Deniz (1)", model.TakeOutLabel);
+        await model.TakeOutSelectedCommand.ExecuteAsync(null);
+        Assert.Equal("2 photos", model.OpenPerson!.CountText);
+        Assert.True(model.HasSeenOnce);
+
+        model.ClosePersonCommand.Execute(null);
+        model.AskToForgetFacesCommand.Execute(null);
+        await HeadlessApp.CaptureAsync(window, "people-forget");
+        await model.ForgetFacesCommand.ExecuteAsync(null);
+        Assert.False(model.HasFaceData);
+        Assert.Empty(model.People);
+        Assert.Equal(4, Directory.EnumerateFiles(temp.At("Camera")).Count());
+        model.LeavePeopleCommand.Execute(null);
+        Assert.Equal(AppScreen.Start, model.Screen);
+        window.Close();
+        Assert.Empty(HeadlessApp.BindingProblems);
+    });
+
     private sealed class RecordingDelivery : IReportDelivery
     {
         public List<Uri> Pages { get; } = [];

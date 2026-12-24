@@ -10,6 +10,7 @@ public enum AppScreen
     Working,
     Review,
     Duplicates,
+    People,
     Done
 }
 

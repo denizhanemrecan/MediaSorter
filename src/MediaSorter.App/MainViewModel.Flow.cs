@@ -88,6 +88,7 @@ public sealed partial class MainViewModel
         {
             OnPropertyChanged(nameof(HasSources));
             OnPropertyChanged(nameof(CanLookForDuplicates));
+            OnPropertyChanged(nameof(LookForFacesLabel));
             AnalyzeCommand.NotifyCanExecuteChanged();
         };
         Rows.CollectionChanged += OnRowsChanged;

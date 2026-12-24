@@ -13,6 +13,8 @@ if [ "${1:-}" = "--uninstall" ]; then
     rm -f "$bin/mediasorter" "$launchers/mediasorter.desktop"
     rm -rf "$app"
     echo "MediaSorter removed."
+    people="${XDG_DATA_HOME:-$HOME/.local/share}/MediaSorter/people"
+    [ ! -d "$people" ] || echo "Saved faces and names are still in $people. Delete that folder if you don't need them."
     exit 0
 fi
 

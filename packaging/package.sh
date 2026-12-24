@@ -19,6 +19,7 @@ case "$rid" in
 linux-*)
     publish MediaSorter.App "$out/app"
     publish MediaSorter.Cli "$out/cli"
+    rm -r "$out/cli/faces"
     cp "$root/src/MediaSorter.App/Assets/app.png" "$out/app/mediasorter.png"
     cp "$root/packaging/linux/install.sh" "$root/README.md" "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$out/"
     chmod +x "$out/install.sh" "$out/app/MediaSorter" "$out/cli/mediasorter"

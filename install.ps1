@@ -14,6 +14,8 @@ if ($Uninstall) {
     $shortcuts | Where-Object { Test-Path $_ } | Remove-Item -Force
     if (Test-Path $installDir) { Remove-Item $installDir -Recurse -Force }
     Write-Host 'MediaSorter removed.'
+    $people = Join-Path $env:LOCALAPPDATA 'MediaSorter\people'
+    if (Test-Path $people) { Write-Host "Saved faces and names are still in $people. Delete that folder if you don't need them." }
     return
 }
 
@@ -27,6 +29,7 @@ dotnet publish (Join-Path $root 'src\MediaSorter.App') -c Release -r win-x64 --s
 if ($LASTEXITCODE -ne 0) { throw 'Publishing the app failed.' }
 dotnet publish (Join-Path $root 'src\MediaSorter.Cli') -c Release -r win-x64 --self-contained false -o (Join-Path $installDir 'cli') -nologo -v q
 if ($LASTEXITCODE -ne 0) { throw 'Publishing the CLI failed.' }
+Remove-Item (Join-Path $installDir 'cli\faces') -Recurse
 
 $exe = Join-Path $installDir 'MediaSorter.exe'
 $shell = New-Object -ComObject WScript.Shell

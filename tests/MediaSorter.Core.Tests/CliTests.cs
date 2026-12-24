@@ -75,10 +75,32 @@ public class CliTests
         Assert.DoesNotContain("Private", report);
     }
 
-    private static async Task<ProcessResult> RunAsync(params string[] args)
+    [FfmpegFact]
+    public async Task Finds_names_copies_and_forgets_people_from_the_command_line()
+    {
+        using var temp = new TempFolder();
+        temp.Write("in/a.jpg", File.ReadAllBytes(FaceSamples.Man));
+        temp.Write("in/b.jpg", File.ReadAllBytes(FaceSamples.Woman));
+
+        var found = await PeopleAsync(temp.At("in"));
+        Assert.Contains("faces in 2", found.StdOut);
+        var number = found.StdOut.Split('\n').First(l => l.Contains("(no name)")).Trim().Split(' ')[0];
+        Assert.Contains("Deniz K", (await PeopleAsync("--name", number, "Deniz", "K")).StdOut);
+        await PeopleAsync("--copy", "deniz k", "--target", temp.At("out"));
+        Assert.StartsWith("out/People/Deniz K/", Assert.Single(temp.Snapshot("out")).Key);
+        await PeopleAsync("--forget");
+        Assert.DoesNotContain("Deniz", (await PeopleAsync("--list")).StdOut);
+        Assert.Equal(2, temp.Snapshot("in").Count);
+
+        Task<ProcessResult> PeopleAsync(params string[] args) => RunAsync(["people", .. args], temp.At("data"));
+    }
+
+    private static Task<ProcessResult> RunAsync(params string[] args) => RunAsync(args, null);
+
+    private static async Task<ProcessResult> RunAsync(string[] args, string? dataFolder)
     {
         var cli = Path.Combine(AppContext.BaseDirectory, "mediasorter.dll");
-        var result = await ProcessRunner.RunAsync("dotnet", [cli, .. args], null, CancellationToken.None);
+        var result = await ProcessRunner.RunAsync("dotnet", [cli, .. args], null, CancellationToken.None, environment: dataFolder is null ? null : new Dictionary<string, string> { ["MEDIASORTER_DATA"] = dataFolder });
         Assert.True(result.ExitCode == 0, result.StdOut + result.StdErr);
         return result;
     }

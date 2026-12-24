@@ -4,6 +4,7 @@ using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Duplicates;
 using MediaSorter.Core.Import;
 using MediaSorter.Core.Inbox;
+using MediaSorter.Core.People;
 using MediaSorter.Core.Places;
 using MediaSorter.Core.Planning;
 using MediaSorter.Core.Recovery;
@@ -28,6 +29,7 @@ try
         "duplicates" => await Duplicates(args.Skip(1).ToArray(), cts.Token),
         "import" => await Import(args.Skip(1).ToArray(), cts.Token),
         "inbox" => await Inbox(args.Skip(1).ToArray(), cts.Token),
+        "people" => await People(args.Skip(1).ToArray(), cts.Token),
         "undo" => await Undo(args.Skip(1).ToArray(), cts.Token),
         "recover" => await Recover(args.Skip(1).ToArray(), cts.Token),
         "index" => await Index(args.Skip(1).ToArray(), cts.Token),
@@ -64,6 +66,13 @@ static int Usage()
                             Files you removed after an earlier import are skipped unless --include-removed
         mediasorter inbox   --inbox <dir> --target <dir> [--set-aside <k>] [--rename <s>] [--cities]
                             one pass: moves finished photos and videos from the inbox into <target>/Gallery
+        mediasorter people  <dir>...
+                            looks for faces and lists the people found, with a number for each. Nothing is moved,
+                            and faces and names stay on this computer
+        mediasorter people  --list | --name <number> <name> | --copy <name|number> --target <dir> | --forget
+                            --name gives a person a name; the same name joins two groups
+                            --copy copies that person's files to <target>/People/<name>
+                            --forget deletes all saved faces and names, never your files
         mediasorter undo    --target <dir> [--journal <file>] [--inbox-run]
                             --inbox-run undoes the last inbox pass instead of the last run
         mediasorter recover <file|dir>... [--out-dir <dir>] [--fps <rate>] [--size <WxH>] [--rotate 90|180|270]
@@ -310,6 +319,53 @@ static async Task<int> Inbox(string[] args, CancellationToken ct)
     return result.Skipped is { Count: > 0 } ? 3 : 0;
 }
 
+static async Task<int> People(string[] args, CancellationToken ct)
+{
+    var a = new Args(args);
+    if (a.Has("--forget"))
+    {
+        PeopleLibrary.DeleteAll();
+        Console.WriteLine("All saved faces and names are deleted.");
+        return 0;
+    }
+    var library = PeopleLibrary.Load();
+    if (a.Value("--name") is { } number)
+    {
+        library.Name(PersonIn(library, number).Id, string.Join(' ', a.Positional));
+        library.Save();
+    }
+    else if (a.Value("--copy") is { } wanted)
+    {
+        var progress = new ConsoleProgress();
+        var copy = await PeopleCopier.CopyAsync(PersonIn(library, wanted), a.Required("--target"), progress, ct);
+        progress.Finish();
+        PrintSkipped(copy.Result.Skipped, a);
+        Console.WriteLine($"copied: {copy.Result.Succeeded} ok, {copy.Result.Failed} failed, {copy.AlreadyThere} already there -> {copy.Folder}");
+        return copy.Result.Failed == 0 ? 0 : 3;
+    }
+    else if (!a.Has("--list"))
+    {
+        if (a.Positional.Count == 0)
+            throw new ArgumentException("people needs at least one directory, or --list, --name, --copy or --forget.");
+        if (a.Positional.FirstOrDefault(p => !Directory.Exists(p)) is { } missing)
+            throw new ArgumentException($"{missing} is not a directory.");
+        var progress = new ConsoleProgress();
+        using var reader = new FaceReader(FaceReader.Locate() ?? throw new ArgumentException("The face files that belong to MediaSorter are missing."));
+        var result = await PeopleScan.RunAsync(library, a.Positional, FfmpegTools.Locate(a.Value("--ffmpeg")), reader, progress, ct);
+        progress.Finish();
+        PrintSkipped(result.Skipped, a);
+        Console.WriteLine($"{result.Looked} new files looked at, faces in {result.WithFaces}, {result.Unchanged} already known");
+    }
+    foreach (var person in library.People)
+        Console.WriteLine($"{person.Id,5}  {person.Files.Count,6} files  {(person.IsNamed ? person.Name : "(no name)")}");
+    return 0;
+}
+
+static Person PersonIn(PeopleLibrary library, string wanted) =>
+    library.People.FirstOrDefault(p => p.IsNamed && string.Equals(p.Name, wanted, StringComparison.CurrentCultureIgnoreCase))
+    ?? (int.TryParse(wanted, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? library.Find(id) : null)
+    ?? throw new ArgumentException($"No person {wanted}. Use 'mediasorter people --list'.");
+
 static void PrintSkipped(IEnumerable<SkippedFile> skipped, Args a)
 {
     var files = skipped.ToList();
@@ -507,7 +563,7 @@ sealed class Args
     private readonly List<(string Key, string? Value)> _named = [];
     public List<string> Positional { get; } = [];
 
-    private static readonly HashSet<string> Switches = ["--move", "--cities", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--no-video-verify", "--no-photo-verify", "--no-similar", "--inbox-run", "--json", "--dry-run", "--include-removed", "--no-time", "--report"];
+    private static readonly HashSet<string> Switches = ["--move", "--cities", "--keep-extensions", "--keep-duplicates", "--include-unknown", "--no-video-verify", "--no-photo-verify", "--no-similar", "--inbox-run", "--json", "--dry-run", "--include-removed", "--no-time", "--report", "--list", "--forget"];
 
     public Args(string[] args)
     {

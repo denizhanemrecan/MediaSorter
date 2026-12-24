@@ -17,7 +17,7 @@ Find the people in your photos and videos, and sort into city folders. Both work
 
 - The download is about 35 MB bigger because the face models come with the app.
 - Very small faces, faces from the side and faces lying sideways can be missed. Relatives and childhood photos can be mixed up.
-- Finding people was tried with portraits of 14 people and with generated faces, not yet with a large family collection. City folders were tried with sample files only.
+- Finding people was tried with portraits of 15 people and with generated faces, not yet with a large family collection. City folders were tried with sample files only.
 - Finding people needs FFmpeg. HEIC photos need FFmpeg 7 or later.
 - The macOS version is built, tested and started automatically, but has not been used on a personal Mac yet.
 

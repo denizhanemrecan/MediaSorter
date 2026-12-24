@@ -28,6 +28,26 @@ public static class LowPriority
         }
     }
 
+    public static IDisposable? Borrow()
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+        using var process = Process.GetCurrentProcess();
+        if (process.PriorityClass != ProcessPriorityClass.Normal)
+            return null;
+        process.PriorityClass = ProcessPriorityClass.BelowNormal;
+        return new NormalAgain();
+    }
+
+    private sealed class NormalAgain : IDisposable
+    {
+        public void Dispose()
+        {
+            using var process = Process.GetCurrentProcess();
+            process.PriorityClass = ProcessPriorityClass.Normal;
+        }
+    }
+
     private static nint LastCores(long available)
     {
         long mask = 0;

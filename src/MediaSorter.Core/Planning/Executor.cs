@@ -1,3 +1,4 @@
+using MediaSorter.Core.Analysis;
 using MediaSorter.Core.Inbox;
 using MediaSorter.Core.Skips;
 using MediaSorter.Core.Tools;
@@ -12,6 +13,8 @@ public sealed record ExecutionResult(int Succeeded, IReadOnlyList<SkippedFile> S
 }
 
 internal sealed record VerifiedCopy(string Source, string Destination, string Hash, string JournalPath);
+
+internal sealed record PendingCopy(string Source, string Destination, FileType Type);
 
 internal sealed record PendingMove(string Source, string Destination, SkipStep Step, Func<SkipReason?>? Refuse = null);
 
@@ -112,6 +115,37 @@ public static class Executor
             }
         }
         progress?.Report(new ProgressInfo("Done", moves.Count, moves.Count));
+        return new ExecutionResult(ok, skipped, journalPath);
+    }
+
+    internal static async Task<ExecutionResult> CopyJournaledAsync(IReadOnlyList<PendingCopy> copies, string targetRoot, string journalSuffix, IProgress<ProgressInfo>? progress, CancellationToken ct)
+    {
+        var stateDir = Path.Combine(Path.GetFullPath(targetRoot), Planner.StateFolder);
+        using var runLock = RunLock.Acquire(stateDir, TargetLock);
+        var journalPath = NewJournalPath(stateDir, "-" + journalSuffix);
+
+        int ok = 0;
+        var skipped = new List<SkippedFile>();
+        await using var journal = new StreamWriter(journalPath, append: false, Encoding.UTF8);
+        for (int i = 0; i < copies.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (source, desired, type) = copies[i];
+            progress?.Report(new ProgressInfo("Copying", i, copies.Count, source));
+            try
+            {
+                var destination = FreePath.For(desired);
+                await VerifiedMove.CopyAsync(source, destination, ct).ConfigureAwait(false);
+                await journal.WriteLineAsync(new JournalEntry(JournalEntry.Copy, source, destination).Format()).ConfigureAwait(false);
+                await journal.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+                ok++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                skipped.Add(SkippedFile.From(source, SkipStep.Copy, ex, type));
+            }
+        }
+        progress?.Report(new ProgressInfo("Done", copies.Count, copies.Count));
         return new ExecutionResult(ok, skipped, journalPath);
     }
 

@@ -23,7 +23,7 @@ public static class Importer
         var target = WithSeparator(options.TargetRoot);
         if (target.StartsWith(device, PathRules.Comparison))
             return "The Gallery can't be on the card or folder it imports from.";
-        return Planner.ArchiveFolders(options).Append(Planner.StateFolder).Any(f => device.StartsWith(WithSeparator(Path.Combine(options.TargetRoot, f)), PathRules.Comparison))
+        return Planner.ArchiveFolders(options).Append(Planner.StateFolder).Append(Planner.PeopleFolder).Any(f => device.StartsWith(WithSeparator(Path.Combine(options.TargetRoot, f)), PathRules.Comparison))
             ? "This folder is already part of the Gallery."
             : null;
     }

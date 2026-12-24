@@ -50,7 +50,7 @@ public static partial class DuplicateFinder
     private static List<DuplicateFile> Enumerate(DuplicateOptions options, SkipLog skips, CancellationToken ct)
     {
         var target = Path.GetFullPath(options.TargetRoot);
-        var excluded = new[] { Planner.StateFolder, Planner.DuplicatesFolder }.Select(f => Path.Combine(target, f) + Path.DirectorySeparatorChar).ToArray();
+        var excluded = new[] { Planner.StateFolder, Planner.DuplicatesFolder, Planner.PeopleFolder }.Select(f => Path.Combine(target, f) + Path.DirectorySeparatorChar).ToArray();
         var seen = new HashSet<string>(PathRules.Comparer);
         var result = new List<DuplicateFile>();
         var unreachable = new List<SkippedFile>();

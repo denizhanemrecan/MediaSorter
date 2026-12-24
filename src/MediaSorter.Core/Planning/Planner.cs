@@ -12,6 +12,7 @@ public sealed class Planner
     public const string RecoveredFolder = "Recovered";
     public const string DuplicatesFolder = "Duplicates";
     public const string SetAsideFolder = "Set aside";
+    public const string PeopleFolder = "People";
 
     private readonly Dictionary<string, byte[]> _hashCache = new(StringComparer.Ordinal);
 
@@ -22,7 +23,7 @@ public sealed class Planner
 
         var target = Path.GetFullPath(options.TargetRoot);
         var managedRoots = ArchiveRoots(options, target)
-            .Concat(new[] { StateFolder, RecoveredFolder, DuplicatesFolder }.Select(f => EnsureTrailingSeparator(Path.Combine(target, f))))
+            .Concat(new[] { StateFolder, RecoveredFolder, DuplicatesFolder, PeopleFolder }.Select(f => EnsureTrailingSeparator(Path.Combine(target, f))))
             .ToArray();
 
         progress?.Report(new ProgressInfo("Scanning", 0, 0));

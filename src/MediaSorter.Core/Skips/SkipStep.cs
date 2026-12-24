@@ -18,7 +18,8 @@ public enum SkipStep
     Recover,
     Split,
     Extract,
-    Index
+    Index,
+    Faces
 }
 
 public static class SkipSteps
@@ -37,6 +38,7 @@ public static class SkipSteps
         SkipStep.Recover => $"recover {what}",
         SkipStep.Split => $"split {what}",
         SkipStep.Extract => $"pull photos out of {what}",
+        SkipStep.Faces => $"look for faces in {what}",
         SkipStep.Index => $"make {what} searchable",
         _ => $"check {what}"
     };

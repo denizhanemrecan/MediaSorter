@@ -1,3 +1,5 @@
 *.sh text eol=lf
 tests/MediaSorter.Core.Tests/Samples/* binary
+tests/MediaSorter.Core.Tests/Faces/* binary
+src/MediaSorter.Core/People/Weights/*.onnx binary
 src/MediaSorter.Core/Places/cities.gz binary

@@ -65,7 +65,7 @@ internal sealed class FormatSamples(TempFolder temp)
         }
     }
 
-    public async Task VideoAsync(string extension, string path, bool half)
+    public async Task VideoAsync(string extension, string path, bool half, string? lateScene = null)
     {
         string[] codec = extension switch
         {
@@ -77,8 +77,11 @@ internal sealed class FormatSamples(TempFolder temp)
         };
         string[] sound = extension switch { "webm" => ["libopus"], "wmv" => ["wmav2"], "mpg" or "ts" or "m2ts" => ["mp2"], _ => ["aac"] };
         string[] rate = extension == "flv" ? ["-ar", "44100"] : ["-ar", "48000"];
+        string[] picture = lateScene is null
+            ? ["-vf", half ? "scale=320:180:flags=area" : "null"]
+            : ["-loop", "1", "-t", "4", "-i", lateScene, "-filter_complex", "[0]scale=640:480[start];[start][2]overlay=enable='gte(t,2.2)',format=yuv420p"];
         await RunAsync(["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=4", "-f", "lavfi", "-i", "sine=duration=4",
-            "-vf", half ? "scale=320:180:flags=area" : "null", .. codec, "-c:a", .. sound, .. rate, "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact", path]);
+            .. picture, .. codec, "-c:a", .. sound, .. rate, "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact", path]);
     }
 
     public static byte[] WithOtherInfo(string extension, byte[] file) => extension switch

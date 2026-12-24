@@ -9,6 +9,9 @@
     <EmbeddedResource Include="Places\cities.gz" LogicalName="MediaSorter.Core.Places.cities.gz" />
   </ItemGroup>
   <ItemGroup>
+    <None Update="People\Weights\*" Link="faces\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="MetadataExtractor" Version="2.8.1" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.20.1" />
     <PackageReference Include="System.Numerics.Tensors" Version="8.0.0" />

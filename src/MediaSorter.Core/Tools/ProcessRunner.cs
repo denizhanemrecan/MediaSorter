@@ -7,7 +7,8 @@ public sealed record ProcessResult(int ExitCode, string StdOut, string StdErr, b
 
 public static class ProcessRunner
 {
-    public static async Task<ProcessResult> RunAsync(string exe, IEnumerable<string> args, byte[]? stdin, CancellationToken ct, bool binaryStdout = false)
+    public static async Task<ProcessResult> RunAsync(string exe, IEnumerable<string> args, byte[]? stdin, CancellationToken ct, bool binaryStdout = false,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         var psi = new ProcessStartInfo(exe)
         {
@@ -22,6 +23,8 @@ public static class ProcessRunner
             psi.StandardOutputEncoding = Encoding.UTF8;
         foreach (var a in args)
             psi.ArgumentList.Add(a);
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+            psi.Environment[name] = value;
 
         using var process = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {exe}");
         var stdoutBytes = binaryStdout ? new MemoryStream() : null;

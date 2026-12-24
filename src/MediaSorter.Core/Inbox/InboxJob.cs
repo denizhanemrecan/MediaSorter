@@ -36,7 +36,7 @@ public sealed record InboxJob(string Inbox, string TargetRoot)
     }
 
     private static readonly string[] ManagedFolders =
-        ["Gallery", "Broken", "Other", "Junk", Planner.StateFolder, Planner.RecoveredFolder, Planner.DuplicatesFolder, Planner.SetAsideFolder];
+        ["Gallery", "Broken", "Other", "Junk", Planner.StateFolder, Planner.RecoveredFolder, Planner.DuplicatesFolder, Planner.SetAsideFolder, Planner.PeopleFolder];
 
     private static readonly string[] UnixSystemFolders =
         ["/bin", "/boot", "/dev", "/etc", "/lib", "/proc", "/sbin", "/sys", "/usr", "/Applications", "/Library", "/System"];
